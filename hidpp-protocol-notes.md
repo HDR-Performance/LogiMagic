@@ -95,8 +95,21 @@ Examples:
 0a 7a                      commit
 ```
 
-`8071` function 1 `[ff 01 … 01]` took software control of the RGB before G HUB
-painted.
+`8071` (RGB_EFFECTS):
+
+- Function 0 `[zone][index]` returns an effect ID at bytes 2–3, and
+  `[zone][ff]` returns the zone's effect count at byte 4. Zone 0 has Off,
+  Fixed, Breathing (`0a`) and `15`–`17`. Zone `ff` index 1 is effect `13`,
+  per-key mode.
+- Function 5 is the software-control switch. `[00 00 00]` reads it, and
+  `[01 03 05]` takes control; effect writes fail with error 5 until then.
+  `[01 00 00]` hands the lights back to the keyboard's own effect, and the
+  read then returns `00 00 00` as before.
+- Function 1 sets an effect: `[zone][index][params × 10][00 00 01]`.
+  Example: `00 01 R G B 02 …` sets Fixed. Before painting keys, G HUB
+  selects zone `ff` index 1 with zero params.
+- Function 7 `[01 00 00 00 3c 01 2c]` sets the inactivity timers: dim after
+  60 s, off after 300 s. This matches the device settings page.
 
 ### Key customization (`1B05`, stored through `8101`)
 
@@ -140,13 +153,16 @@ function 2.
 - Function 1 `[page u16]` returns the key count for that page:
   - page `0001` has `0x68` (104) keys;
   - page `0040` has 3 extra lights.
-- Function 2 `[page][offset u16]` lists that page's keys, 14 at a time.
+- Function 2 `[page][offset u16]` reads back that page's **current
+  colours**: 14 entries of `[key][R G B]` per 64-byte reply.
 - Function 3 sets colours: `[page u16][count u16]` followed by `count`
   entries of `[key][R G B]`.
   - On page `0001`, `key` is the **HID usage itself**, so Esc is `0x29`.
     This differs from the G515's usage − 3 numbering.
   - Example: `00 01 00 01 29 00 ff ff` sets Esc to cyan.
-- Function 5 commits the frame.
+- Function 5 commits the frame. A commit replaces the whole frame, so keys
+  that weren't written turn black; LogiMagic writes the full frame each time.
+  Key `0x88` reads back a colour but ignores writes.
 - G HUB sends whole frames in 64-byte HID++ reports (ID `0x12`). The
   capture decoder doesn't parse those yet.
 

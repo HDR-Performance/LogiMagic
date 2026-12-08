@@ -1,0 +1,200 @@
+"""Lighting control for HID++ 2.0 devices, from the formats in hidpp-protocol-notes.md.
+
+Supported features:
+    8070 COLOR_LED_EFFECTS   zone effects (G502, G512)
+    8071 RGB_EFFECTS         zone effects (G515)
+    8080 PER_KEY_LIGHTING    per-key colours, HID usage key IDs (G512)
+    8081 PER_KEY_LIGHTING_V2 per-key colour ranges, usage − 3 key IDs (G515)
+"""
+COLOR_LED_EFFECTS = 0x8070
+RGB_EFFECTS = 0x8071
+PER_KEY_LIGHTING = 0x8080
+PER_KEY_LIGHTING_V2 = 0x8081
+
+EFFECT_OFF, EFFECT_FIXED, EFFECT_CYCLE = 0x00, 0x01, 0x03
+ZONE_NAMES = {1: "primary", 2: "logo"}
+RAMP = 0x02  # G HUB sends this after the colour in every fixed effect
+
+# 8081 key IDs (usage − 3) that exist on the G515 TKL, as G HUB paints them.
+G515_KEY_RANGES = [(0x01, 0x2E), (0x30, 0x4F), (0x62, 0x62), (0x68, 0x6F)]
+
+KEY_USAGES = {
+    **{chr(ord("a") + i): 0x04 + i for i in range(26)},
+    **{str((i + 1) % 10): 0x1E + i for i in range(10)},
+    **{f"f{i + 1}": 0x3A + i for i in range(12)},
+    "enter": 0x28, "esc": 0x29, "backspace": 0x2A, "tab": 0x2B, "space": 0x2C,
+    "minus": 0x2D, "equal": 0x2E, "leftbrace": 0x2F, "rightbrace": 0x30, "backslash": 0x31,
+    "semicolon": 0x33, "apostrophe": 0x34, "grave": 0x35, "comma": 0x36, "dot": 0x37,
+    "slash": 0x38, "capslock": 0x39, "printscreen": 0x46, "scrolllock": 0x47, "pause": 0x48,
+    "insert": 0x49, "home": 0x4A, "pageup": 0x4B, "delete": 0x4C, "end": 0x4D,
+    "pagedown": 0x4E, "right": 0x4F, "left": 0x50, "down": 0x51, "up": 0x52,
+    "lctrl": 0xE0, "lshift": 0xE1, "lalt": 0xE2, "lmeta": 0xE3,
+    "rctrl": 0xE4, "rshift": 0xE5, "ralt": 0xE6, "rmeta": 0xE7,
+}
+GROUPS = {
+    "wasd": ["w", "a", "s", "d"],
+    "fkeys": [f"f{i}" for i in range(1, 13)],
+    "numbers": [str(i) for i in range(10)],
+    "arrows": ["up", "down", "left", "right"],
+    "modifiers": ["lctrl", "lshift", "lalt", "lmeta", "rctrl", "rshift", "ralt", "rmeta"],
+}
+
+
+class LightingError(Exception):
+    pass
+
+
+def parse_color(text):
+    text = text.lstrip("#")
+    if len(text) != 6:
+        raise LightingError(f"colour must be RRGGBB, got {text!r}")
+    return bytes.fromhex(text)
+
+
+def key_usage(name):
+    name = name.lower()
+    if name.startswith("0x"):
+        return int(name, 16)
+    if name not in KEY_USAGES:
+        raise LightingError(f"unknown key {name!r}")
+    return KEY_USAGES[name]
+
+
+def expand_keys(names):
+    usages = []
+    for name in names:
+        usages += [key_usage(k) for k in GROUPS.get(name.lower(), [name])]
+    return usages
+
+
+class Lighting:
+    def __init__(self, device):
+        self.dev = device
+        self.zone_feature = device.feature_index(COLOR_LED_EFFECTS)
+        self.rgb_feature = None if self.zone_feature else device.feature_index(RGB_EFFECTS)
+        self.key_feature = device.feature_index(PER_KEY_LIGHTING)
+        self.key_v2_feature = None if self.key_feature else device.feature_index(PER_KEY_LIGHTING_V2)
+        if not (self.zone_feature or self.rgb_feature):
+            raise LightingError("device has no supported lighting feature")
+
+    def _effect_info(self, zone, index):
+        feature = self.zone_feature or self.rgb_feature
+        function = 2 if self.zone_feature else 0
+        reply = self.dev.request(feature, function, bytes([zone, index]))
+        return (reply[2] << 8) | reply[3]
+
+    def zones(self):
+        """Return [(zone, name, {effect_id: effect_index})]."""
+        result = []
+        if self.zone_feature:
+            for zone in range(self.dev.request(self.zone_feature, 0)[0]):
+                info = self.dev.request(self.zone_feature, 1, bytes([zone]))
+                location = (info[1] << 8) | info[2]
+                effects = {self._effect_info(zone, i): i for i in range(info[3])}
+                result.append((zone, ZONE_NAMES.get(location, f"zone{zone}"), effects))
+        else:
+            # 8071 function 0 [zone][ff] returns the zone's effect count at byte 4.
+            count = self.dev.request(self.rgb_feature, 0, b"\x00\xff")[4]
+            effects = {self._effect_info(0, i): i for i in range(count)}
+            result.append((0, "primary", effects))
+        return result
+
+    def _select(self, zone_name):
+        zones = self.zones()
+        chosen = [z for z in zones if zone_name in ("all", z[1])]
+        if not chosen:
+            names = ", ".join(z[1] for z in zones)
+            raise LightingError(f"no zone {zone_name!r}; this device has: {names}")
+        return chosen
+
+    def take_control(self):
+        """8071 devices ignore effect writes until software takes control."""
+        if self.rgb_feature:
+            self.dev.request(self.rgb_feature, 5, b"\x01\x03\x05")
+
+    def release_control(self):
+        """Hand an 8071 device's lighting back to its own (on-board) effect."""
+        if not self.rgb_feature:
+            raise LightingError("only 8071 devices have a software-control switch")
+        self.dev.request(self.rgb_feature, 5, b"\x01\x00\x00")
+
+    def _set_effect(self, zone, effects, effect_id, params):
+        if effect_id not in effects:
+            raise LightingError(f"zone {zone} does not support effect {effect_id:#x}")
+        params = bytes(params).ljust(10, b"\x00")
+        if self.zone_feature:
+            self.dev.request(self.zone_feature, 3, bytes([zone, effects[effect_id]]) + params)
+        else:
+            # 8071 carries a 12th parameter byte that G HUB always sets to 1.
+            self.take_control()
+            payload = bytes([zone, effects[effect_id]]) + params + b"\x00\x00\x01"
+            self.dev.request(self.rgb_feature, 1, payload)
+
+    def fixed(self, color, zone="all"):
+        for z, _name, effects in self._select(zone):
+            self._set_effect(z, effects, EFFECT_FIXED, color + bytes([RAMP]))
+
+    def off(self, zone="all"):
+        for z, _name, effects in self._select(zone):
+            self._set_effect(z, effects, EFFECT_OFF, b"")
+
+    def cycle(self, period_ms=8000, brightness=100, zone="all"):
+        if not self.zone_feature:
+            raise LightingError("colour cycle is only decoded for 8070 devices so far")
+        if not 1000 <= period_ms <= 65535 or not 1 <= brightness <= 100:
+            raise LightingError("period must be 1000–65535 ms and brightness 1–100")
+        params = bytes(5) + period_ms.to_bytes(2, "big") + bytes([brightness])
+        for z, _name, effects in self._select(zone):
+            self._set_effect(z, effects, EFFECT_CYCLE, params)
+
+    def keys(self, colors, base=None):
+        """Set per-key colours. colors maps HID usage → RGB bytes."""
+        if self.key_feature:
+            self._keys_8080(colors, base)
+        elif self.key_v2_feature:
+            self._keys_8081(colors, base)
+        else:
+            raise LightingError("device has no per-key lighting")
+
+    def _keys_8080(self, colors, base):
+        # Each commit replaces the whole frame, so start from the current colours.
+        frame = self.read_keys()
+        if base is not None:
+            frame = dict.fromkeys(frame, base)
+        self.off(zone="all")  # G HUB switches the zone effect off before a frame
+        frame.update(colors)
+        entries = list(frame.items())
+        for start in range(0, len(entries), 3):
+            chunk = entries[start:start + 3]
+            payload = b"\x00\x01" + len(chunk).to_bytes(2, "big")
+            for usage, rgb in chunk:
+                payload += bytes([usage]) + rgb
+            self.dev.request(self.key_feature, 3, payload)
+        self.dev.request(self.key_feature, 5)
+
+    def read_keys(self, page=1):
+        """Return {key: RGB bytes} for a page of an 8080 device's current frame."""
+        if not self.key_feature:
+            raise LightingError("reading key colours needs 8080 per-key lighting")
+        page_id = page.to_bytes(2, "big")
+        count = int.from_bytes(self.dev.request(self.key_feature, 1, page_id)[0:2], "big")
+        frame = {}
+        for offset in range(0, count, 14):
+            reply = self.dev.request(self.key_feature, 2, page_id + offset.to_bytes(2, "big"))
+            for i in range(min(14, count - offset)):
+                entry = reply[4 + 4 * i:8 + 4 * i]
+                frame[entry[0]] = bytes(entry[1:4])
+        return frame
+
+    def _keys_8081(self, colors, base):
+        # Zone ff, effect index 1 (effect 0x13) hands the keys to software, as G HUB does.
+        self.take_control()
+        self.dev.request(self.rgb_feature, 1, b"\xff\x01" + bytes(10) + b"\x00\x00\x01")
+        ranges = []
+        if base is not None:
+            ranges += [(first, last, base) for first, last in G515_KEY_RANGES]
+        ranges += [(usage - 3, usage - 3, rgb) for usage, rgb in colors.items()]
+        for start in range(0, len(ranges), 3):
+            payload = b"".join(bytes([a, b]) + rgb for a, b, rgb in ranges[start:start + 3])
+            self.dev.request(self.key_v2_feature, 5, payload)
+        self.dev.request(self.key_v2_feature, 7)

@@ -5,11 +5,12 @@ Solaar's code.
 """
 import glob
 import os
+import re
 import random
 import select
 import time
 
-SHORT, LONG = 0x10, 0x11
+SHORT, LONG, VERY_LONG = 0x10, 0x11, 0x12
 SHORT_LEN, LONG_LEN = 7, 20
 SW_ID = 0x0B  # distinct from G HUB (0xA) so replies are easy to tell apart
 
@@ -37,8 +38,9 @@ def find_hidpp_node(vendor=0x046D, product=None):
         _bus, vid, pid = uevent.get("HID_ID", "0:0:0").split(":")
         if int(vid, 16) != vendor or (product is not None and int(pid, 16) != product):
             continue
-        # HID++ interfaces declare vendor usage page 0xFF00 with report IDs 0x10/0x11.
-        if b"\x06\x00\xff" in descriptor and b"\x85\x11" in descriptor:
+        # HID++ interfaces declare a vendor usage page (0xFF00, or 0xFF43 on some
+        # wired keyboards) and long report ID 0x11.
+        if re.search(rb"\x06[\x00-\xff]\xff", descriptor) and b"\x85\x11" in descriptor:
             nodes.append("/dev/" + os.path.basename(path))
     return nodes
 
@@ -48,6 +50,13 @@ class Device:
         self.path = path
         self.index = index
         self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self.short_reports = True
+        try:
+            name = os.path.basename(path)
+            with open(f"/sys/class/hidraw/{name}/device/report_descriptor", "rb") as f:
+                self.short_reports = b"\x85\x10" in f.read()
+        except OSError:
+            pass
         self._features = {}
         self.notifications = []
 
@@ -61,7 +70,7 @@ class Device:
         self.close()
 
     def _write(self, feature_index, function, params, long=False):
-        long = long or len(params) > SHORT_LEN - 4
+        long = long or not self.short_reports or len(params) > SHORT_LEN - 4
         header = bytes([LONG if long else SHORT, self.index, feature_index, (function << 4) | SW_ID])
         os.write(self.fd, (header + bytes(params)).ljust(LONG_LEN if long else SHORT_LEN, b"\x00"))
 
@@ -76,7 +85,7 @@ class Device:
         deadline = time.monotonic() + timeout
         while (left := deadline - time.monotonic()) > 0:
             data = self.read(left)
-            if not data or data[0] not in (SHORT, LONG) or data[1] != self.index:
+            if not data or data[0] not in (SHORT, LONG, VERY_LONG) or data[1] != self.index:
                 continue
             if data[2] == 0xFF and data[3] == feature_index:  # HID++ 2.0 error
                 raise HidppError(f"feature {feature_index:#x} fn {function}: error {data[5]:#x}")

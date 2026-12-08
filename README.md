@@ -28,6 +28,28 @@ and the G502 as a direct device. Compare the reported feature counts with the
 [Solaar baseline](solaar-baseline.md). The G515's Primary zone lists six effects
 and reports `null` for its active effect.
 
+## Lighting
+
+LogiMagic talks HID++ directly through `hidraw`, without Solaar. It has been
+tested on a G502 HERO, a G512 and a G515 LS TKL.
+
+```sh
+./logimagic lighting g512                      # zones, effects, current key colours
+./logimagic color g502 ff0000 --zone logo      # fixed colour (primary, logo or all)
+./logimagic color g502 cycle --period 8000     # colour cycle (G502, G512)
+./logimagic color g512 off
+./logimagic keys g512 esc=ff0000 wasd=00ff00   # per-key; other keys keep their colour
+./logimagic keys g515 fkeys=0000ff --base 202020
+./logimagic color g515 onboard                 # give the G515's lights back to the keyboard
+```
+
+Key names are lowercase (`esc`, `a`, `f1`, `space`, `lctrl`, ...), a HID usage
+like `0x29`, or a group: `wasd`, `fkeys`, `numbers`, `arrows`, `modifiers`.
+Settings are not saved to the device's memory and reset when it loses power.
+
+Smoke check: `./logimagic keys g512 esc=ff0000`, then `./logimagic lighting
+g512` reports `"0x29": "ff0000"` and the other keys unchanged.
+
 ## Macros (in progress)
 
 LogiMagic plays macros through a virtual input device (`/dev/uinput`), the
