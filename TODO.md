@@ -24,6 +24,9 @@ Worked in order. Items 2-6 run in parallel on separate branches
 7. [x] Profiles: Desktop default plus per-application profiles holding
        lighting, assignments and DPI; switch automatically on the focused
        Hyprland window; profile selector in the top bar; MCP tools.
+7b. [x] Only one process at a time may run the G502 button spy: the lock is
+       on the mouse's device node, not in `$XDG_RUNTIME_DIR` (test services
+       with their own runtime folder used to stop the person's spy on exit).
 8. [ ] Merge, test every screen offscreen, update README and CLONE_SPEC,
        push.
 
