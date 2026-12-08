@@ -62,6 +62,15 @@ Flickable {
             }
         }
         SettingRow {
+            visible: view.device === "g502" && view.info.dpi_lighting_always_on !== undefined
+            title: "DPI indicator always on"
+            subtitle: "Keep the mouse’s DPI indicator lit between sensitivity changes."
+            Toggle {
+                checked: view.info.dpi_lighting_always_on === true
+                onToggled: (value) => backend.setDpiLighting(value)
+            }
+        }
+        SettingRow {
             visible: view.info.onboard_mode !== undefined
             title: "On-board memory mode"
             subtitle: "On, the mouse uses the profile stored in it, and LogiMagic's assignments, DPI levels and lighting stop applying. Off is LogiMagic control (host mode)."

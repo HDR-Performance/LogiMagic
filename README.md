@@ -134,6 +134,8 @@ open.
     On G515, Caps Lock and F12 can be added to the default blocked keys.
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
+    On G502, **DPI indicator always on** controls the indicator between
+    sensitivity changes.
     On G515, set the inactivity dim and off thresholds in seconds. An
     estimated battery runtime appears after readings at least 30 minutes
     apart show a drop of at least two percentage points. Reopen the

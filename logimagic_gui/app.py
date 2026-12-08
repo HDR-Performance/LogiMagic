@@ -770,6 +770,10 @@ class Backend(QObject):
     def setOnboardMode(self, enabled):
         self._async("refresh", "set_onboard_mode", {"enabled": enabled})
 
+    @Slot(bool)
+    def setDpiLighting(self, enabled):
+        self._async("refresh", "set_dpi_lighting", {"enabled": enabled})
+
     # ----- G512 Game Mode ---------------------------------------------------------
     @Property("QVariantMap", notify=gameModeChanged)
     def gameMode(self):

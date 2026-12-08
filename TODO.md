@@ -29,7 +29,8 @@ Worked in order. Items 2-6 run in parallel on separate branches
 
 ## Remaining parity
 
-- [ ] Capture the G502 DPI indicator requests and implement its device setting.
+- [x] Capture and implement the G502 DPI indicator Always On setting.
+- [ ] Capture G502 indicator updates while stepping through DPI levels.
 - [ ] Confirm effect timing across devices and implement synchronized animation.
 - [x] Implement G512 Default-layer G-key assignments using the captured
       `1BC0` press and release reports.

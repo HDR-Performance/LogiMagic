@@ -76,6 +76,8 @@ TOOLS = [
       "shift": {"type": "integer"}}, []),
     ("set_dpi", "set_dpi", "Switch the G502 to one of its DPI levels by index.",
      {"level": {"type": "integer"}}, ["level"]),
+    ("set_dpi_lighting", "set_dpi_lighting", "Set whether the G502 DPI indicator stays lit.",
+     {"enabled": {"type": "boolean"}}, ["enabled"]),
     ("set_report_rate", "set_report_rate", "Set a device's report rate: 125, 250, 500 or 1000 Hz.",
      {"device": DEVICE, "hz": {"type": "integer", "enum": [125, 250, 500, 1000]}}, ["hz"]),
     ("set_fn_inversion", "set_fn_inversion", "G512: swap F1-F12 and their FN functions.",

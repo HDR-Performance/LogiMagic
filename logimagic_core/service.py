@@ -989,6 +989,11 @@ class Service:
         name = params["device"]
         with self.light_locks[name], self._open(name) as dev:
             info = device_settings.read_all(dev)
+            if name == "g502":
+                try:
+                    info["dpi_lighting_always_on"] = device_settings.dpi_lighting_always_on(dev)
+                except (LookupError, ValueError, hidpp.HidppError):
+                    pass
             if name == "g515" and "battery" in info:
                 self._add_battery_estimate(info["battery"])
         if name == "g515":
@@ -999,6 +1004,15 @@ class Service:
             info["dpi_levels"] = self.settings["g502"]
             info["dpi_index"] = self.dpi_index
         return info
+
+    def set_dpi_lighting(self, params, client):
+        enabled = params["enabled"]
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
+        with self.light_locks["g502"], self._open("g502") as dev:
+            state = device_settings.set_dpi_lighting_always_on(dev, enabled)
+        self.log.add("settings", section="g502", key="dpi_lighting_always_on", value=state, source=client)
+        return {"enabled": state}
 
     def set_dpi_levels(self, params, client):
         """{"levels": [800, 1600], "default": 0, "shift": 400}; applies the default level."""
@@ -1368,6 +1382,7 @@ class Service:
         "set_effect": set_effect,
         "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
+        "set_dpi_lighting": set_dpi_lighting,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,
         "set_onboard_mode": set_onboard_mode, "get_assignments": get_assignments, "assign": assign,
         "get_profiles": get_profiles, "switch_profile": switch_profile, "create_profile": create_profile,

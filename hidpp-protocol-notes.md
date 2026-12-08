@@ -38,9 +38,12 @@ In the existing G HUB capture, function 0 reports two logical LED groups.
 Function 1 reports `00 02 03 00 03 07` for group 0 (DPI) and
 `01 03 03 00 03 00` for group 1 (profile). Both have three physical LEDs.
 After selecting host mode, G HUB sends function 5 to group 0 with mode
-`0002`. The captured parameters begin with `00 00` or `00 01`. This
-capture did not exercise DPI steps or the Always On setting, so it
-cannot establish which parameter controls the LED mask or duration.
+`0002`. The captured parameters begin with `00 00` or `00 01`.
+For DPI lighting Always On, function 7 writes `00 02` when checked and
+`00 04` when unchecked. Function 6 with `00` reads back the same flag
+in byte 1. G HUB re-applies the current indicator with function 5 on
+both toggles. A capture across DPI steps is still needed to identify
+how the logical index follows the selected level.
 
 ### Report rate (`8060`)
 

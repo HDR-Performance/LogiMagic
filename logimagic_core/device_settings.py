@@ -10,6 +10,7 @@ ONBOARD_PROFILES = 0x8100
 FN_INVERSION = 0x40A2
 FIRMWARE_INFO = 0x0003
 UNIFIED_BATTERY = 0x1004
+LED_CONTROL = 0x1300
 
 ONBOARD_MODE_ONBOARD, ONBOARD_MODE_HOST = 1, 2
 BATTERY_LEVELS = {1: "critical", 2: "low", 4: "good", 8: "full"}
@@ -113,6 +114,28 @@ def battery(dev):
     data = dev.request(_index(dev, UNIFIED_BATTERY), 1)
     return {"percent": data[0], "level": BATTERY_LEVELS.get(data[1], str(data[1])),
             "charging": data[2] in (1, 2)}
+
+
+def dpi_lighting_always_on(dev):
+    """Read the G502's DPI indicator policy (LED_CONTROL group 0)."""
+    index = _index(dev, LED_CONTROL)
+    reply = dev.request(index, 6, b"\x00")
+    if len(reply) < 2 or reply[0] != 0 or reply[1] not in (0x02, 0x04):
+        raise ValueError("unexpected DPI indicator policy")
+    return reply[1] == 0x02
+
+
+def set_dpi_lighting_always_on(dev, enabled):
+    """Keep the indicator lit, or let the device turn it off after a change."""
+    current = dpi_lighting_always_on(dev)
+    if current == enabled:
+        return current
+    index = _index(dev, LED_CONTROL)
+    indicator = dev.request(index, 4, b"\x00")
+    dev.request(index, 7, bytes([0, 0x02 if enabled else 0x04]))
+    if len(indicator) >= 9 and indicator[:3] == b"\x00\x00\x02":
+        dev.request(index, 5, indicator[:9])
+    return dpi_lighting_always_on(dev)
 
 
 def read_all(dev):

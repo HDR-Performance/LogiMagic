@@ -24,7 +24,7 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PASS: software control of Off, Fixed, Cycle and Breathing; sampled live zone colors for Breathing through 8070 fn12 |
-| M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting`; CAP 1300 inventory | TODO: capture DPI steps and the Always On toggle to identify the LED mask and duration fields |
+| M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting`; CAP 1300 | PARTIAL: Always On toggle and readback use the captured requests. Updating the indicator on every host DPI change still needs verification |
 | M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | PASS: 2201 read and set on the mouse; levels saved and restored; G7/G9/G6 step and shift |
 | M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | PASS: list and current rate read; set from Sensitivity |
 | M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PASS: Assignments page with callouts (View 1 and 2); runs at service start |
