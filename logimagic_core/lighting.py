@@ -142,18 +142,38 @@ class Lighting:
         return {"dim_after": int.from_bytes(reply[3:5], "big"),
                 "off_after": int.from_bytes(reply[5:7], "big")}
 
-    def startup_effect_enabled(self):
-        """Read the keyboard firmware's boot-effect flag."""
+    def _startup_effect_config(self):
         if self.zone_feature:
             request = b"\x00\x01"
             reply = self.dev.request(self.zone_feature, 4, request)
+            parameter_count = 2
         else:
             request = b"\x00\x00\x01"
             reply = self.dev.request(self.rgb_feature, 3, request)
+            parameter_count = 6
         state = len(request)
-        if len(reply) <= state or reply[:state] != request or reply[state] not in (1, 2):
+        if (len(reply) < state + 1 + parameter_count or reply[:state] != request
+                or reply[state] not in (1, 2)):
             raise LightingError("unexpected startup effect response")
-        return reply[state] == 1
+        return reply[state] == 1, reply[state + 1:state + 1 + parameter_count]
+
+    def startup_effect_enabled(self):
+        """Read the keyboard firmware's boot-effect flag."""
+        return self._startup_effect_config()[0]
+
+    def set_startup_effect(self, enabled):
+        """Change the firmware flag while preserving the effect parameters."""
+        current, parameters = self._startup_effect_config()
+        if current == enabled:
+            return current
+        config = b"\x00\x01" + bytes([1 if enabled else 2]) + parameters
+        if self.zone_feature:
+            self.dev.request(self.zone_feature, 5, config)
+        else:
+            self.dev.request(self.rgb_feature, 3, b"\x01" + config)
+        if self._startup_effect_config() != (enabled, parameters):
+            raise LightingError("keyboard did not confirm the startup effect setting")
+        return enabled
 
     def set_inactivity(self, dim_after, off_after):
         """Set the 8071 inactivity thresholds, in seconds from last activity."""

@@ -1033,6 +1033,17 @@ class Service:
             info["dpi_index"] = self.dpi_index
         return info
 
+    def set_startup_effect(self, params, client):
+        name, enabled = params["device"], params["enabled"]
+        if name not in ("g512", "g515"):
+            raise ValueError("Startup effect is supported on the G512 and G515")
+        if type(enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
+        with self.light_locks[name], self._open(name) as dev:
+            state = lighting.Lighting(dev).set_startup_effect(enabled)
+        self.log.add("settings", section=name, key="startup_effect_enabled", value=state, source=client)
+        return {"enabled": state}
+
     def set_dpi_lighting(self, params, client):
         enabled = params["enabled"]
         if type(enabled) is not bool:
@@ -1422,6 +1433,7 @@ class Service:
         "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
         "set_dpi_lighting": set_dpi_lighting,
+        "set_startup_effect": set_startup_effect,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,
         "set_onboard_mode": set_onboard_mode, "get_assignments": get_assignments, "assign": assign,
         "get_profiles": get_profiles, "switch_profile": switch_profile, "create_profile": create_profile,

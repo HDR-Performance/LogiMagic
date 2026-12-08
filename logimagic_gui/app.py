@@ -103,6 +103,9 @@ class Backend(QObject):
         self._lightingLoaded.connect(self._on_lighting_loaded)
         self._done.connect(self._on_done)
         self._info = {}
+        self._info_seq = 0
+        self._startup_pending = set()
+        self._startup_errors = {}
         self._assign = {"buttons": {}, "actions": {}}
         self._assign_error = ""
         self._settings = {}
@@ -316,7 +319,7 @@ class Backend(QObject):
         self._info = {}
         self.lightingChanged.emit()
         self.infoChanged.emit()
-        self._async("info", "device_info", {"device": device})
+        self._read_device_info()
         self._load_assignments()
         self._game = {}
         self._game_seq += 1
@@ -598,6 +601,10 @@ class Backend(QObject):
         threading.Thread(target=work, daemon=True).start()
 
     # ----- device info, assignments, settings --------------------------------
+    def _read_device_info(self):
+        self._info_seq += 1
+        self._async(f"info:{self._info_seq}", "device_info", {"device": self._light["device"]})
+
     def _async(self, tag, method, params=None):
         """Call the service on a worker thread; the result arrives in _on_done."""
         def work():
@@ -613,6 +620,18 @@ class Backend(QObject):
     @Slot(str, "QVariant")
     def _on_done(self, tag, result):
         error = result.get("error") if isinstance(result, dict) else None
+        if tag.startswith("info:") and tag != f"info:{self._info_seq}":
+            return
+        if tag.startswith("startup:"):
+            device = tag.split(":", 1)[1]
+            self._startup_pending.discard(device)
+            self._startup_errors[device] = error or ""
+            if device == self._light["device"]:
+                if not error:
+                    self._info["startup_effect_enabled"] = result["enabled"]
+                self._read_device_info()
+                self.infoChanged.emit()
+            return
         if tag == "sync_lighting":
             self._syncing_lighting = False
             if error:
@@ -650,7 +669,7 @@ class Backend(QObject):
             self._light_status = error
             self.lightingChanged.emit()
             return
-        if tag == "info":
+        if tag == f"info:{self._info_seq}":
             if self._light["device"]:
                 self._info = result
                 self.infoChanged.emit()
@@ -663,7 +682,7 @@ class Backend(QObject):
                 self.infoChanged.emit()
         elif tag == "refresh":
             if self._light["device"]:
-                self._async("info", "device_info", {"device": self._light["device"]})
+                self._read_device_info()
         elif tag == "assigned":
             self._load_assignments()
         elif tag == "profiles":
@@ -686,6 +705,25 @@ class Backend(QObject):
     @Property("QVariantMap", notify=infoChanged)
     def deviceInfo(self):
         return self._info
+
+    @Property(str, notify=infoChanged)
+    def startupEffectStatus(self):
+        device = self._light["device"]
+        if device in self._startup_pending:
+            return "Saving to keyboard…"
+        return self._startup_errors.get(device, "")
+
+    @Property(bool, notify=infoChanged)
+    def startupEffectSaving(self):
+        return self._light["device"] in self._startup_pending
+
+    @Slot(str, bool)
+    def setStartupEffect(self, device, enabled):
+        if device in self._startup_pending or device != self._light["device"]:
+            return
+        self._startup_pending.add(device)
+        self.infoChanged.emit()
+        self._async(f"startup:{device}", "set_startup_effect", {"device": device, "enabled": enabled})
 
     @Property("QVariantMap", notify=assignChanged)
     def assignments(self):

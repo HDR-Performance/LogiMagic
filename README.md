@@ -128,8 +128,8 @@ open.
     On G512, Presets also offers the hardware Color Wave and Ripple defaults.
     In Presets, **Apply to all devices** shares the selected preset and its
     options with all connected devices and saves them in the active profile.
-    Device Settings shows the firmware's current startup-effect status on
-    the G512 and G515.
+    Device Settings can enable or disable the firmware startup effect on
+    the G512 and G515 while preserving the stored effect parameters.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are
     the defaults (both Windows keys); **Restore default settings** goes back

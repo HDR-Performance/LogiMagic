@@ -180,3 +180,26 @@ class G515KeeperTest(unittest.TestCase):
             call(9, 3, bytes.fromhex("00 00 01")),
             call(9, 7, bytes(7)),
         ])
+
+    def test_startup_effect_write_preserves_parameters_and_skips_unchanged_state(self):
+        for feature, functions, read_prefix, write_prefix, parameters in (
+            (lighting.COLOR_LED_EFFECTS, (4, 5), "00 01", "00 01", "ab cd"),
+            (lighting.RGB_EFFECTS, (3, 3), "00 00 01", "01 00 01", "ff 00 81 80 aa ff"),
+        ):
+            with self.subTest(feature=feature):
+                device = Mock()
+                device.feature_index.side_effect = {feature: 9}.get
+                read = bytes.fromhex(read_prefix)
+                values = bytes.fromhex(parameters)
+                enabled = read + b"\x01" + values
+                disabled = read + b"\x02" + values
+                device.request.side_effect = [enabled, enabled, b"", disabled]
+                light = lighting.Lighting(device)
+                self.assertIs(light.set_startup_effect(True), True)
+                self.assertIs(light.set_startup_effect(False), False)
+                self.assertEqual(device.request.call_args_list, [
+                    call(9, functions[0], read),
+                    call(9, functions[0], read),
+                    call(9, functions[1], bytes.fromhex(write_prefix) + b"\x02" + values),
+                    call(9, functions[0], read),
+                ])

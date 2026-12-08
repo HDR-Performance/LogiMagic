@@ -266,6 +266,10 @@ The G512 reads capability `0001` via `8070` function 4 with payload
 `00 01`. The G515 reads it via `8071` function 3 with payload
 `00 00 01`. Both replies echo the request before the state byte.
 Both live queries returned `01` (enabled). State `02` means disabled.
+The G512 writes via `8070` function 5 with `[00 01][state][two existing
+parameter bytes]`. The G515 writes via `8071` function 3 with
+`[01 00 01][state][six existing color bytes]`. Both writes were verified
+by toggling the flag, reading it back and restoring the original state.
 G HUB routes G515 PC-state lighting through a separate setting.
 
 ### Fixed colour (`8070` function 3)

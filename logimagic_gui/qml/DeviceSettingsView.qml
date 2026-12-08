@@ -38,7 +38,12 @@ Flickable {
         SettingRow {
             visible: view.info.startup_effect_enabled !== undefined
             title: "Startup effect"
-            subtitle: view.info.startup_effect_enabled ? "Enabled in keyboard firmware" : "Disabled in keyboard firmware"
+            subtitle: backend.startupEffectStatus || "Play the stored lighting effect when the keyboard powers on."
+            Toggle {
+                checked: view.info.startup_effect_enabled === true
+                enabled: !backend.startupEffectSaving
+                onToggled: value => backend.setStartupEffect(view.device, value)
+            }
         }
         SettingRow {
             visible: view.info.report_rates !== undefined && view.device !== "g502"
