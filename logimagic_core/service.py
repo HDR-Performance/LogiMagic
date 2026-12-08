@@ -48,6 +48,7 @@ SYSTEM_ACTIONS = {
 }
 DEFAULT_SETTINGS = {
     "mcp": {"enabled": True},
+    "g515": {"inactivity": None},
     "g502": {"dpi_levels": [1200, 1600, 2000], "dpi_default": 0, "dpi_shift": 2500,  # as in G HUB here
              "assignments_on_start": True},
 }
@@ -125,6 +126,7 @@ class Service:
         self.light_locks = {name: threading.Lock() for name in DEVICES}
         self.lighting_state = self._load_lighting()
         self.keeper_stop = threading.Event()
+        self._g515_battery_sample = None
         self.settings = self._load_settings()
         self.clients = {}
         self.clients_lock = threading.Lock()
@@ -247,6 +249,7 @@ class Service:
                                 def later():
                                     time.sleep(1.5)    # give the keyboard a moment to boot
                                     self._reapply_8081(name, False, "reconnect", attempts=3)
+                                    self._restore_inactivity()
                                 threading.Thread(target=later, daemon=True).start()
             except OSError:
                 rgb_index = None
@@ -291,7 +294,8 @@ class Service:
         return dpi
 
     def restore_settings(self):
-        """Put the saved DPI and report rate back after the service starts."""
+        """Put saved hardware settings back after the service starts."""
+        self._restore_inactivity()
         try:
             self._apply_dpi()
             rate = self.settings["g502"].get("report_rate")
@@ -596,6 +600,8 @@ class Service:
         section, key, value = params["section"], params["key"], params["value"]
         if client == "mcp" and section == "mcp":
             raise PermissionError("MCP clients can't change MCP access")
+        if (section, key) == ("g515", "inactivity"):
+            return {"inactivity": self.set_inactivity(value, client)}
         if section not in DEFAULT_SETTINGS or key not in DEFAULT_SETTINGS[section]:
             raise KeyError(f"unknown setting {section}.{key}")
         self.settings[section][key] = value
@@ -608,10 +614,49 @@ class Service:
             return [{"kind": c["kind"], "name": c["name"], "connected": round(c["since"]),
                      "calls": c["calls"], "last_call": c["last"]} for c in self.clients.values()]
 
+    def _restore_inactivity(self):
+        timers = self.settings["g515"]["inactivity"]
+        if timers is None or not self.devices({}, "restore")["g515"]:
+            return
+        try:
+            self.set_inactivity(timers, "restore")
+        except Exception as error:
+            self.log.add("error", where="restore g515 inactivity", message=str(error))
+
+    def set_inactivity(self, params, client):
+        timers = {key: params[key] for key in ("dim_after", "off_after")}
+        if any(type(value) is not int for value in timers.values()):
+            raise ValueError("Inactivity timers must use whole seconds")
+        with self.light_locks["g515"], self._open_light("g515") as dev:
+            lighting.Lighting(dev).set_inactivity(**timers)
+            if client != "restore":
+                self.settings["g515"]["inactivity"] = timers
+                self._save_settings()
+        self.log.add("settings", section="g515", key="inactivity", value=timers, source=client)
+        return timers
+
+    def _add_battery_estimate(self, battery):
+        percent = battery["percent"]
+        now = time.monotonic()
+        if battery["charging"] or not 0 <= percent <= 100:
+            self._g515_battery_sample = None
+            return
+        sample = self._g515_battery_sample
+        if sample is None or percent > sample[1]:
+            self._g515_battery_sample = (now, percent)
+            return
+        elapsed, drop = now - sample[0], sample[1] - percent
+        if elapsed >= 1800 and drop >= 2:
+            battery["estimated_hours"] = round(elapsed * percent / (drop * 3600), 1)
+
     def device_info(self, params, client):
         name = params["device"]
         with self.light_locks[name], self._open(name) as dev:
             info = device_settings.read_all(dev)
+            if name == "g515" and "battery" in info:
+                self._add_battery_estimate(info["battery"])
+        if name == "g515":
+            info["inactivity"] = self.settings["g515"]["inactivity"]
         if "dpi_range" in info:
             info["dpi_range"] = list(info["dpi_range"])
         if name == "g502":
@@ -707,6 +752,7 @@ class Service:
         "events": events, "report_test_event": report_test_event, "clear_testpad": clear_testpad,
         "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
         "lighting_state": lighting_state,
+        "set_inactivity": set_inactivity,
         "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,

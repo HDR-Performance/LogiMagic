@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 
 // Device settings page: firmware, battery, report rate, FN inversion,
 // on-board memory, and whether assignments start with LogiMagic.
@@ -28,7 +29,11 @@ Flickable {
             visible: view.info.battery !== undefined
             title: "Battery"
             subtitle: view.info.battery ? view.info.battery.percent + "%, " + view.info.battery.level
-                                          + (view.info.battery.charging ? ", charging" : "") : ""
+                                          + (view.info.battery.charging ? ", charging" : "")
+                                          + (view.info.battery.estimated_hours !== undefined
+                                             ? " · about " + view.info.battery.estimated_hours + " h remaining"
+                                             : view.device === "g515" && !view.info.battery.charging
+                                               ? " · estimating from battery readings" : "") : ""
         }
         SettingRow {
             visible: view.info.report_rates !== undefined && view.device !== "g502"
@@ -76,8 +81,33 @@ Flickable {
         }
         SettingRow {
             visible: view.device === "g515"
-            title: "Keep lighting after sleep"
-            subtitle: "LogiMagic listens for the keyboard's idle and wake events and sends the lighting again, as G HUB does. Always on."
+            title: "Inactivity lighting"
+            subtitle: "Seconds since the last key press. G515 dims first, then turns its lights off."
+            Row {
+                spacing: 8
+                Column {
+                    SectionLabel { text: "Dim after" }
+                    SpinBox {
+                        id: dimTime
+                        from: 1; to: 65534; editable: true
+                        value: view.info.inactivity ? view.info.inactivity.dim_after : 60
+                    }
+                }
+                Column {
+                    SectionLabel { text: "Off after" }
+                    SpinBox {
+                        id: offTime
+                        from: 2; to: 65535; editable: true
+                        value: view.info.inactivity ? view.info.inactivity.off_after : 300
+                    }
+                }
+                GButton {
+                    anchors.bottom: parent.bottom
+                    label: "Apply"
+                    enabled: dimTime.value < offTime.value
+                    onClicked: backend.setInactivity(dimTime.value, offTime.value)
+                }
+            }
         }
     }
 }

@@ -112,6 +112,10 @@ open.
     (paint brush or select per key, quick groups, colours on device).
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
+    On G515, set the inactivity dim and off thresholds in seconds. An
+    estimated battery runtime appears after readings at least 30 minutes
+    apart show a drop of at least two percentage points. Reopen the
+    device page to take a new reading.
 - **Macro Dev:** the test bench.
   - The **Test input** switch (see below).
   - **Mouse buttons:** start or stop the G502 assignments.

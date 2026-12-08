@@ -56,8 +56,8 @@ Evidence key:
 | T2b | Lighting kept through idle, wake and reconnect | CAP 8071 event 1, receiver 0x41 | PARTIAL: keeper re-sends like G HUB; idle seen live; wake repaint tested directly, wake event not yet seen live |
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: entry format not decoded |
 | T4 | Game Mode | UI | TODO: 4523 not captured |
-| T5 | Battery level and estimated hours | UI | PARTIAL: level from 1004 (canvas and settings); hours not shown |
-| T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | TODO (protocol known) |
+| T5 | Battery level and estimated hours | UI | PARTIAL: 1004 level and discharge-based hours in the canvas and settings; estimate checked with simulated readings |
+| T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | PARTIAL: editable, saved thresholds reapplied at start and reconnect; request bytes checked against the capture; hardware timing remains to be checked |
 | T7 | Startup effect, PC-state lighting | UI | TODO |
 
 ## Application

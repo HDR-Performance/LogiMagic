@@ -121,6 +121,15 @@ class Lighting:
         if self.rgb_feature:
             self.dev.request(self.rgb_feature, 5, b"\x01\x03\x03" if idle else b"\x01\x03\x05")
 
+    def set_inactivity(self, dim_after, off_after):
+        """Set the 8071 inactivity thresholds, in seconds from last activity."""
+        if not 1 <= dim_after < off_after <= 65535:
+            raise ValueError("Inactivity timers must satisfy 1 ≤ dim after < off after ≤ 65535 seconds")
+        if not self.rgb_feature:
+            raise LightingError("device has no RGB_EFFECTS inactivity timers")
+        payload = b"\x01\x00\x00" + dim_after.to_bytes(2, "big") + off_after.to_bytes(2, "big")
+        self.dev.request(self.rgb_feature, 7, payload)
+
     def release_control(self):
         """Hand an 8071 device's lighting back to its own (on-board) effect."""
         if not self.rgb_feature:

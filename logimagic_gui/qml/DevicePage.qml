@@ -143,7 +143,10 @@ Item {
                         Icon { name: "battery"; size: 20; color: Theme.textSoft; anchors.verticalCenter: parent.verticalCenter }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: backend.deviceInfo.battery ? backend.deviceInfo.battery.percent + "%" : ""
+                            readonly property var battery: backend.deviceInfo.battery
+                            text: battery ? battery.percent + "%"
+                                            + (battery.estimated_hours !== undefined
+                                               ? " · ~" + battery.estimated_hours + " h" : "") : ""
                             color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 14
                         }
                     }
