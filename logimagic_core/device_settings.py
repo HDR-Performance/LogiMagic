@@ -138,6 +138,21 @@ def set_dpi_lighting_always_on(dev, enabled):
     return dpi_lighting_always_on(dev)
 
 
+def dpi_indicator_software_control(dev):
+    return dev.request(_index(dev, LED_CONTROL), 2)[0] == 1
+
+
+def set_dpi_indicator_software_control(dev, enabled):
+    dev.request(_index(dev, LED_CONTROL), 3, bytes([int(enabled)]))
+
+
+def show_dpi_level(dev, level):
+    """Show DPI level 1–5, using group 0's logical ON index."""
+    if not 1 <= level <= 5:
+        raise ValueError("DPI indicator level must be 1–5")
+    dev.request(_index(dev, LED_CONTROL), 5, bytes([0, 0, 2, 0, level, 0, 0, 0, 0]))
+
+
 def read_all(dev):
     """Everything this module can read from one device; missing features are skipped."""
     info = {}

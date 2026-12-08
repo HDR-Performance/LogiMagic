@@ -42,8 +42,10 @@ After selecting host mode, G HUB sends function 5 to group 0 with mode
 For DPI lighting Always On, function 7 writes `00 02` when checked and
 `00 04` when unchecked. Function 6 with `00` reads back the same flag
 in byte 1. G HUB re-applies the current indicator with function 5 on
-both toggles. A capture across DPI steps is still needed to identify
-how the logical index follows the selected level.
+both toggles. After changing the host DPI through `2201` function 3,
+G HUB writes `00 00 02 00 [one-based level] 00 00 00 00` with `1300`
+function 5. The capture shows 1200, 1600 and 2000 DPI lighting levels
+`01`, `02` and `03` in a three-level profile. DPI Shift was not exercised.
 
 ### Report rate (`8060`)
 

@@ -179,6 +179,7 @@ class Service:
         self.clients_lock = threading.Lock()
         self.dpi_index = self.settings["g502"]["dpi_default"]
         self.dpi_shifted = False
+        self._dpi_indicator_claimed = False
         self.profiles = profiles.Profiles(self, config_dir())
 
     # ----- lighting state ----------------------------------------------------
@@ -387,8 +388,17 @@ class Service:
         levels = g502["dpi_levels"]
         self.dpi_index = max(0, min(self.dpi_index, len(levels) - 1))
         dpi = g502["dpi_shift"] if self.dpi_shifted else levels[self.dpi_index]
-        with self._open("g502") as dev:
+        with self.light_locks["g502"], self._open("g502") as dev:
             dpi = device_settings.set_dpi(dev, dpi)
+            if not self.dpi_shifted:
+                try:
+                    if device_settings.get_onboard_mode(dev) == device_settings.ONBOARD_MODE_HOST:
+                        if not device_settings.dpi_indicator_software_control(dev):
+                            device_settings.set_dpi_indicator_software_control(dev, True)
+                            self._dpi_indicator_claimed = True
+                        device_settings.show_dpi_level(dev, self.dpi_index + 1)
+                except (OSError, LookupError, hidpp.HidppError) as error:
+                    self.log.add("error", where="g502 DPI indicator", message=str(error))
         self.log.add("dpi", device="g502", dpi=dpi, level=self.dpi_index, shifted=self.dpi_shifted)
         return dpi
 
@@ -1054,12 +1064,23 @@ class Service:
         on = bool(params["enabled"])
         if on:
             self.stop_bindings({}, client)
+            self._release_dpi_indicator()
         with self._open("g502") as dev:
             device_settings.set_onboard_mode(dev, device_settings.ONBOARD_MODE_ONBOARD if on
                                              else device_settings.ONBOARD_MODE_HOST)
         if not on:
             self.restore_settings()
         return {"onboard": on}
+
+    def _release_dpi_indicator(self):
+        if not self._dpi_indicator_claimed:
+            return
+        try:
+            with self.light_locks["g502"], self._open("g502") as dev:
+                device_settings.set_dpi_indicator_software_control(dev, False)
+                self._dpi_indicator_claimed = False
+        except (OSError, LookupError, hidpp.HidppError) as error:
+            self.log.add("error", where="release g502 DPI indicator", message=str(error))
 
     def _g512_assignments(self):
         saved = self._bindings("g512")
@@ -1479,6 +1500,7 @@ def serve(allow_input_s=0):
         server.service.g512_reload.set()
         g512_worker.join()
         server.service.stop_bindings({}, "cli")
+        server.service._release_dpi_indicator()
         for name in list(server.service.animators):
             server.service._stop_animation(name)
         server.service.output.close()
