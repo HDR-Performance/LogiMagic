@@ -70,6 +70,14 @@ Worked in order. Items 2-6 run in parallel on separate branches
       idle repaint and one wake repaint with no busy replies. The LEDs
       stayed dim into the configured lights-off window in the earlier
       run. Keep preset changes during idle and lights-off timing open.
+      The actual Animations-tab Start button reproduced a separate freeze
+      after the service paused playback on idle. All four settings requests
+      were accepted while the paused renderer sent zero frames. Explicit
+      Start now resumes the renderer. An OBSBOT retest confirmed physical
+      animation for Breathing at 46400 ms, Cycle at 7000 ms and 58%,
+      leftward Wave at 2300 ms and 65%, and Starlight at 3000 ms and 74%
+      with custom star and background colors. Wave updated only three
+      distinct frames in a 5.4-second sample. Its frame cadence remains open.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
