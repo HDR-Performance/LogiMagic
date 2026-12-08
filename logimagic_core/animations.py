@@ -304,9 +304,17 @@ class Animator:
         """Change the running effect without reopening its lighting transport."""
         with self._animation_lock:
             now = time.monotonic()
-            if animation.spec["effect"] == self.animation.spec["effect"]:
-                phase = ((now - self.t0) / self.animation.period) % 1
-                self.t0 = now - phase * animation.period
+            previous = self.animation
+            if animation.spec["effect"] == previous.spec["effect"]:
+                scale = animation.period / previous.period
+                elapsed = now - self.t0
+                if animation.spec["effect"] == "starlight":
+                    animation.stars = {usage: start * scale for usage, start in previous.stars.items()}
+                    animation.last_t = previous.last_t * scale
+                    animation.random.setstate(previous.random.getstate())
+                else:
+                    elapsed %= previous.period
+                self.t0 = now - elapsed * scale
             else:
                 self.t0 = now
             self.animation = animation

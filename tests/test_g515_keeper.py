@@ -103,6 +103,20 @@ class G515KeeperTest(unittest.TestCase):
         stop.assert_not_called()
         start.assert_not_called()
 
+    def test_starlight_speed_change_preserves_active_stars(self):
+        keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
+        original = animations.Animation(animations.normalize({"effect": "starlight", "period": 1000}), keys)
+        updated = animations.Animation(animations.normalize({"effect": "starlight", "period": 2000}), keys)
+        with patch.object(animations.time, "monotonic", return_value=100.0):
+            animator = animations.Animator(original, Mock(), fps=12)
+        original.stars[4] = 2.5
+        original.last_t = 3.0
+        with patch.object(animations.time, "monotonic", return_value=103.0):
+            animator.update(updated)
+        self.assertEqual(updated.stars, {4: 5.0})
+        self.assertEqual(updated.last_t, 6.0)
+        self.assertEqual(updated.frame(103.0 - animator.t0), original.frame(3.0))
+
     def test_keeper_processes_queued_idle_before_wake(self):
         receiver = Mock()
         receiver.notifications = [bytes.fromhex("11 01 09 10 00")]
