@@ -232,6 +232,23 @@ Logitech artwork.
   - On-board memory mode with storage used, slot, defragment and restore.
   - Effect on device, and the custom-assignments shortcut.
 
+### Observed live with the G512 (December 8, 2026)
+
+- **Home card:** a single lighting button, with no on-board memory button.
+- **Device rail:** LIGHTSYNC, Assignments and Game Mode.
+- **LIGHTSYNC:** the same Windows Settings lock as the G515. Presets use
+  Fixed with a colour picker; Freestyle has the select/brush modes and quick
+  groups.
+- **Assignments:** a command library with tabs Commands, Keys, Actions,
+  Macros and System, plus search and "Show command lighting". Commands are
+  dragged onto callouts for F1–F12, which act as G-keys. F12 is labelled G12
+  in the library. Clicking a callout offers Use Default and Disable. A
+  Default/G-Shift switch sits under the keyboard.
+- **Game Mode:** click keys to disable them, with the same legend as the
+  G515 and Restore Default Settings.
+- **Settings:** firmware version, On-board lighting (enable and choose an
+  effect) and FN key inversion.
+
 ## Macro model
 
 Taken from the user's `settings.db` (`data` table, a JSON blob).

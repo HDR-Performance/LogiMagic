@@ -114,8 +114,66 @@ layers. An empty table is `00 00` (CRC `41d912ff`). With F12 disabled, table 1
 was the 13 bytes `00 01 | 06 01 00 80 00 00 00 80 00 00 00` (CRC `2dc49871`):
 the count is 1, and the 11-byte entry layout is not decoded yet.
 
+## G512 RGB (wired USB, `046d:c33c`)
+
+Firmware 119.1.14. Captured on December 8, 2026. It uses older or different
+features than the G515:
+
+| Index | Feature |
+| --- | --- |
+| `03` | DISABLE_KEYS_BY_USAGE `4522` (Game Mode) |
+| `08` | REPORT_RATE `8060` |
+| `0C` | PER_KEY_LIGHTING `8080` (v1) |
+| `0D` | COLOR_LED_EFFECTS `8070` |
+| `0F` | REPORT_HID_USAGE `1BC0` |
+| `11` | FN_INVERSION `40A2` |
+| `12` | REPROG_CONTROLS_V4 `1B04` |
+
+### Fixed colour (`8070` function 3)
+
+The G512 uses the same format as the G502:
+`00 01 00 dc ff 02` sets zone 0 to static `#00DCFF`. G HUB then calls `1BC0`
+function 2.
+
+### Per-key lighting (`8080`)
+
+- Function 1 `[page u16]` returns the key count for that page:
+  - page `0001` has `0x68` (104) keys;
+  - page `0040` has 3 extra lights.
+- Function 2 `[page][offset u16]` lists that page's keys, 14 at a time.
+- Function 3 sets colours: `[page u16][count u16]` followed by `count`
+  entries of `[key][R G B]`.
+  - On page `0001`, `key` is the **HID usage itself**, so Esc is `0x29`.
+    This differs from the G515's usage − 3 numbering.
+  - Example: `00 01 00 01 29 00 ff ff` sets Esc to cyan.
+- Function 5 commits the frame.
+- G HUB sends whole frames in 64-byte HID++ reports (ID `0x12`). The
+  capture decoder doesn't parse those yet.
+
+### Key assignments (`1BC0`)
+
+The G512 stores no remaps. G HUB assigns a command to a key by asking the
+keyboard to report that key to the software:
+
+- Function 1 `[03][usage page u16 = 0007][usage u16]` diverts the key.
+  Example: `03 00 07 00 45` diverts F12, which G HUB then turns into
+  Ctrl+C.
+- Function 2 clears all diverts. G HUB sends it before every change and on
+  Use Default.
+
+A Linux implementation can take the same approach: divert the key, read the
+HID++ events, and send the assigned action through uinput.
+
+### Game Mode (`4522`)
+
+- Function 3 clears the disabled-key list.
+- Function 1 `[usage...]` disables those keys while Game Mode is on.
+  Example: `39` is Caps Lock.
+
 ## Captures to take next
 
 - G502: physical presses of G4 to G11 in host mode, for the `8110` events.
 - G515: a remap to a different key and a macro assignment, to decode `1B05`
   entries. Also a Game Mode key set (`4523`).
+- G512: the divert event format when a diverted key is pressed, and FN
+  inversion (`40A2`).
