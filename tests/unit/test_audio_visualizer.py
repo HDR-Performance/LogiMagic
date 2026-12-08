@@ -51,7 +51,9 @@ class AudioVisualizerTest(unittest.TestCase):
                     round(8192 * math.sin(sample * 2 * math.pi * frequency / SAMPLE_RATE)) for sample in range(1024)
                 ]
                 block = struct.pack("<1024h", *samples)
-                effect = AudioAnimation(normalize_audio({"palette": ["ffffff"]}), KEYS, lambda: block)
+                effect = AudioAnimation(
+                    normalize_audio({"palette": ["ffffff"]}), KEYS, lambda: block, extra=tuple(DARK)
+                )
                 frame = effect.frame(0)
                 self.assertGreater(frame[expected][0], 180)
                 self.assertLess(max(value[0] for key, value in frame.items() if key != expected), 45)

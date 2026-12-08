@@ -78,7 +78,8 @@ class AudioAnimation:
         positions = {k["usage"]: k["x"] + k["w"] / 2 for k in keys}
         width = max(positions.values(), default=0) + 0.1
         self.zones = {key: min(2, int(x * 3 / width)) for key, x in positions.items()}
-        self.zones.update(dict.fromkeys(extra, 0))
+        for usage in extra:
+            self.zones.setdefault(usage, 0)
         self.window: list[float] = []
         self.last_audio = -1.0
 

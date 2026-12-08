@@ -47,7 +47,8 @@ Worked in order. Items 2-6 run in parallel on separate branches
       Confirm two- and three-color frames are accepted after physical keypresses.
 - [x] Add the optional playback Audio Visualizer for G512 and G515 with four
       display styles, custom palettes, and brightness. Verify the controls
-      offscreen and the live Linux monitor with synthetic audio.
+      offscreen. Synthetic playback produced the expected three Spectrum
+      zones in hardware commits on both keyboards.
 - [ ] Observe all Audio Visualizer styles on both keyboards with the camera,
       including G515 idle and wake while playback continues.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
