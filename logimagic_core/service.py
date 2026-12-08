@@ -65,7 +65,7 @@ LAYERS = {"base": "g502", "gshift": "g502_gshift", "g512": "g512"}
 MAX_KEYS = 6
 DEFAULT_SETTINGS = {
     "mcp": {"enabled": True},
-    "g515": {"inactivity": None},
+    "g515": {"inactivity": None, "game_mode_extra_keys": None},
     "g502": {"dpi_levels": [1200, 1600, 2000], "dpi_default": 0, "dpi_shift": 2500,  # as in G HUB here
              "assignments_on_start": True},
     # G512 Game Mode: keys the keyboard disables while its Game Mode key is on.
@@ -324,6 +324,7 @@ class Service:
                                     time.sleep(1.5)    # give the keyboard a moment to boot
                                     self._reapply_8081(name, False, "reconnect", attempts=3)
                                     self._restore_inactivity()
+                                    self._restore_g515_game_mode()
                                 threading.Thread(target=later, daemon=True).start()
             except OSError:
                 rgb_index = None
@@ -408,6 +409,7 @@ class Service:
             except Exception as error:
                 self.log.add("error", where="start assignments", message=str(error))
         self._restore_game_mode()
+        self._restore_g515_game_mode()
 
     # ----- state -------------------------------------------------------------
     def _macros(self):
@@ -934,6 +936,8 @@ class Service:
             raise PermissionError("MCP clients can't change MCP access")
         if (section, key) == ("g515", "inactivity"):
             return {"inactivity": self.set_inactivity(value, client)}
+        if (section, key) == ("g515", "game_mode_extra_keys"):
+            return {key: self.set_game_mode({"device": "g515", "keys": value}, client)["keys"]}
         if section not in DEFAULT_SETTINGS or key not in DEFAULT_SETTINGS[section]:
             raise KeyError(f"unknown setting {section}.{key}")
         self.settings[section][key] = value
@@ -1182,11 +1186,19 @@ class Service:
     # "enabled" is LogiMagic's own switch: off, the keyboard gets an empty list.
     def _game_mode_device(self, params):
         name = params.get("device", "g512")
-        if name == "g515":
-            raise NotImplementedError("G515 Game Mode (feature 4523) isn't decoded yet")
-        if name != "g512":
-            raise ValueError("Game Mode is for the G512")
+        if name not in ("g512", "g515"):
+            raise ValueError("Game Mode is available on G512 and G515")
         return name
+
+    def _restore_g515_game_mode(self):
+        keys = self.settings["g515"]["game_mode_extra_keys"]
+        if keys is None or not hidpp.find_hidpp_node(product=DEVICES["g515"][0]):
+            return
+        try:
+            with self.light_locks["g515"], self._open("g515", sw_id=GAME_MODE_SW_ID) as dev:
+                game_mode.apply_g515(dev, keys)
+        except (LookupError, OSError, ValueError, hidpp.HidppError) as error:
+            self.log.add("error", where="restore g515 game mode", message=str(error))
 
     def _write_game_mode(self, name):
         g512 = self.settings["g512"]
@@ -1207,6 +1219,11 @@ class Service:
 
     def get_game_mode(self, params, client):
         name = self._game_mode_device(params)
+        if name == "g515":
+            return {"device": name, "keys": self.settings[name]["game_mode_extra_keys"] or [],
+                    "default_keys": [], "editable": list(game_mode.G515_EDITABLE),
+                    "locked_defaults": [0xE3, 0xE7, 0x65],
+                    "enabled": True, "connected": self.devices({}, client)[name]}
         g512 = self.settings["g512"]
         result = {"device": name, "keys": sorted(g512["game_mode_keys"]),
                   "default_keys": list(game_mode.DEFAULT_KEYS), "enabled": g512["game_mode_enabled"],
@@ -1225,6 +1242,21 @@ class Service:
         """{"device": "g512", "keys": [0xE3, 0x39], "enabled": true} or {"default": true}.
         keys are HID keyboard usages (decimal or "0x.." strings); each part is optional."""
         name = self._game_mode_device(params)
+        if name == "g515":
+            if params.get("enabled") is False:
+                raise ValueError("G515 keeps the default Game Mode controls")
+            if "keys" not in params and not params.get("default"):
+                return self.get_game_mode(params, client)
+            keys = [] if params.get("default") else sorted({
+                int(key, 0) if isinstance(key, str) else int(key) for key in params["keys"]
+            })
+            if any(key not in game_mode.G515_EDITABLE for key in keys):
+                raise ValueError("Only Caps Lock and F12 can currently be customized on G515")
+            with self.light_locks[name], self._open(name, sw_id=GAME_MODE_SW_ID) as dev:
+                game_mode.apply_g515(dev, keys)
+                self.settings[name]["game_mode_extra_keys"] = keys
+                self._save_settings()
+            return self.get_game_mode(params, client)
         g512 = self.settings["g512"]
         if params.get("default"):
             g512["game_mode_keys"] = list(game_mode.DEFAULT_KEYS)

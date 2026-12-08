@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 
-// Game Mode panel (G512): the keys the keyboard disables while its own Game
+// Game Mode panel: the keys the keyboard disables while its own Game
 // Mode key is on. Keys are chosen by clicking them on the keyboard canvas.
 Column {
     id: panel
     spacing: 18
 
     readonly property var game: backend.gameMode
+    readonly property bool g515: backend.lightDevice === "g515"
     readonly property var keys: game.keys || []
     readonly property var labels: {
         var names = {}
@@ -24,13 +25,15 @@ Column {
     Text {
         width: parent.width
         wrapMode: Text.Wrap
-        text: "Click keys on the keyboard to disable them while Game Mode is on. "
+        text: (panel.g515 ? "Click Caps Lock or F12 to add them to the default blocked keys. "
+                          : "Click keys on the keyboard to disable them while Game Mode is on. ")
               + "The Game Mode key on the keyboard turns it on and off."
         color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 13
         lineHeight: 1.2
     }
 
     Row {
+        visible: !panel.g515
         spacing: 12
         Toggle {
             anchors.verticalCenter: parent.verticalCenter
@@ -54,7 +57,7 @@ Column {
 
     Column {
         spacing: 4
-        SectionLabel { text: "Disabled keys" }
+        SectionLabel { text: panel.g515 ? "Additional disabled keys" : "Disabled keys" }
         Text {
             text: panel.game.device === undefined ? "…" : panel.keys.length + (panel.keys.length === 1 ? " key" : " keys")
             color: Theme.text; font.family: Theme.font; font.pixelSize: 26; font.weight: Font.DemiBold
@@ -102,6 +105,7 @@ Column {
 
     // legend, as in G HUB
     Column {
+        visible: !panel.g515
         width: parent.width
         spacing: 10
         SectionLabel { text: "Legend" }
@@ -140,13 +144,15 @@ Column {
 
     GButton {
         label: "Restore default settings"
-        enabled: panel.game.device !== undefined
+        enabled: panel.game.device !== undefined && !panel.game.pending
         onClicked: backend.restoreGameModeDefaults()
     }
     Text {
         width: parent.width
         wrapMode: Text.Wrap
-        text: "By default both Windows keys are disabled. The keyboard can't report whether Game Mode "
+        text: (panel.g515 ? "Windows and Menu keys are blocked by default. "
+                         : "By default both Windows keys are disabled. ")
+              + "The keyboard can't report whether Game Mode "
               + "is on, so check the light on its Game Mode key. LogiMagic sends the list again when "
               + "its service starts."
         color: Theme.muted; font.family: Theme.font; font.pixelSize: 12

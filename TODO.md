@@ -39,7 +39,8 @@ Worked in order. Items 2-6 run in parallel on separate branches
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
-- G515 KEYCONTROL remaps: the `1B05` table entry format.
+- G515 KEYCONTROL remaps: validate the `1B05` entry fields beyond the
+  captured F12 → A and F11 → macro samples.
 - G512 overlapping diverted key presses and releases.
-- G515 Game Mode (`4523`).
+- G515 Game Mode (`4523`): map the remaining control IDs to keys.
 - G512 custom Color Wave and Ripple parameters. The hardware defaults are available.

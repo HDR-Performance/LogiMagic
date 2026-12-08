@@ -24,7 +24,7 @@ import time
 
 DEFAULT = "Desktop"
 # settings.json keys that are app-wide rather than per profile
-GLOBAL_KEYS = {"mcp", "assignments_on_start", "inactivity"}
+GLOBAL_KEYS = {"mcp", "assignments_on_start", "inactivity", "game_mode_extra_keys"}
 # What a device shows when a profile has no lighting saved for it: its own
 # out-of-box effect (G502 and G512 cycle; the G515 runs its on-board effect).
 DEFAULT_LIGHTING = {

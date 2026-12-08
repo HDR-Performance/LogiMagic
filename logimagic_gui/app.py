@@ -319,8 +319,9 @@ class Backend(QObject):
         self._async("info", "device_info", {"device": device})
         self._load_assignments()
         self._game = {}
+        self._game_seq += 1
         self.gameModeChanged.emit()
-        if device == "g512":
+        if device in ("g512", "g515"):
             self._async(f"gamemode:{self._game_seq}", "get_game_mode", {"device": device})
 
         def work():
@@ -643,6 +644,10 @@ class Backend(QObject):
                 self.assignChanged.emit()
                 return
         if error:
+            if tag == f"gamemode:{self._game_seq}" and self._game.get("pending"):
+                self._game["pending"] = False
+                self.gameModeChanged.emit()
+                self._async(tag, "get_game_mode", {"device": self._light["device"]})
             self._light_status = error
             self.lightingChanged.emit()
             return
@@ -774,15 +779,22 @@ class Backend(QObject):
     def gameModeMarks(self):
         """usage → "user" (disabled by you) or "default" (disabled by default)."""
         defaults = set(self._game.get("default_keys", []))
-        return {str(k): "default" if k in defaults else "user" for k in self._game.get("keys", [])}
+        marks = {str(k): "default" if k in defaults else "user" for k in self._game.get("keys", [])}
+        marks.update({str(k): "default" for k in self._game.get("locked_defaults", [])})
+        return marks
 
     def _set_game_mode(self, params):
         self._game_seq += 1
+        if self._light["device"] == "g515":
+            self._game["pending"] = True
         self.gameModeChanged.emit()
-        self._async(f"gamemode:{self._game_seq}", "set_game_mode", {"device": "g512", **params})
+        self._async(f"gamemode:{self._game_seq}", "set_game_mode", {"device": self._light["device"], **params})
 
     @Slot(int, bool)
     def setGameKey(self, usage, disabled):
+        editable = self._game.get("editable")
+        if not self._game or self._game.get("pending") or (editable is not None and usage not in editable):
+            return
         keys = set(self._game.get("keys", []))
         if (usage in keys) == disabled:
             return
@@ -797,6 +809,8 @@ class Backend(QObject):
 
     @Slot()
     def restoreGameModeDefaults(self):
+        if self._game.get("pending"):
+            return
         self._game = {**self._game, "keys": list(self._game.get("default_keys", [])), "enabled": True}
         self._set_game_mode({"default": True, "enabled": True})
     # ----- end of G512 Game Mode ------------------------------------------------------

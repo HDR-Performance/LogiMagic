@@ -80,16 +80,15 @@ TOOLS = [
      {"device": DEVICE, "hz": {"type": "integer", "enum": [125, 250, 500, 1000]}}, ["hz"]),
     ("set_fn_inversion", "set_fn_inversion", "G512: swap F1-F12 and their FN functions.",
      {"enabled": {"type": "boolean"}}, ["enabled"]),
-    # G512 Game Mode
+    # Keyboard Game Mode
     ("get_game_mode", "get_game_mode",
-     "G512 Game Mode: the keys disabled while the keyboard's Game Mode key is on (HID usages), "
-     "the defaults (both Windows keys) and whether LogiMagic's list is enabled.",
-     {"device": {"type": "string", "enum": ["g512"], "default": "g512"}}, []),
+     "Saved Game Mode keys (HID usages). G515 reports additional keys and the editable usages.",
+     {"device": {"type": "string", "enum": ["g512", "g515"], "default": "g512"}}, []),
     ("set_game_mode", "set_game_mode",
-     "G512 Game Mode: set the keys to disable (HID keyboard usages, e.g. 57 = Caps Lock, "
-     "227/231 = Windows keys), enabled=false to send an empty list, or default=true for the "
-     "Windows keys. Saved and re-applied when the service starts.",
-     {"device": {"type": "string", "enum": ["g512"], "default": "g512"},
+     "Set Game Mode keys (HID usages), or default=true to restore the defaults. "
+     "On G512, enabled=false sends an empty list. On G515, only Caps Lock (57) and F12 (69) "
+     "can be added to the default controls.",
+     {"device": {"type": "string", "enum": ["g512", "g515"], "default": "g512"},
       "keys": {"type": "array", "items": {"type": "integer"}}, "enabled": {"type": "boolean"},
       "default": {"type": "boolean"}}, []),
     # macros and test input

@@ -131,7 +131,7 @@ open.
     the defaults (both Windows keys); **Restore default settings** goes back
     to those. The list is saved and sent again when the service starts. The
     keyboard can't report whether Game Mode is on; its key light shows it.
-    The G515's Game Mode isn't decoded yet.
+    On G515, Caps Lock and F12 can be added to the default blocked keys.
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
     On G515, set the inactivity dim and off thresholds in seconds. An

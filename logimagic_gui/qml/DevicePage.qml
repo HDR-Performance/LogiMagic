@@ -68,14 +68,10 @@ Item {
                     model: page.sections
                     delegate: RailButton {
                         required property string modelData
-                        // Game Mode is decoded for the G512 only (feature 4522).
-                        readonly property bool available: modelData !== "gamemode" || page.device === "g512"
                         icon: modelData
                         tip: page.sectionNames[modelData]
-                             + (available ? "" : " (the G515's Game Mode format isn't decoded yet)")
                         active: page.section === modelData
-                        opacity: available ? 1 : 0.3    // stays hoverable so the tooltip shows
-                        onClicked: if (available) page.section = modelData
+                        onClicked: page.section = modelData
                     }
                 }
                 Item { Layout.fillHeight: true }

@@ -102,6 +102,8 @@ G11.
 | --- | --- |
 | `09` | RGB_EFFECTS `8071` |
 | `0A` | PER_KEY_LIGHTING_V2 `8081` |
+| `0B` | CONTROL_LIST `1B10` |
+| `0C` | DISABLE_CONTROLS `4523` |
 | `0F` | PROFILE_MANAGEMENT `8101` |
 | `10` | FULL_KEY_CUSTOMIZATION `1B05` |
 
@@ -184,6 +186,24 @@ G HUB writes tables `01`, `02` and `03`, probably the Base, FN and G-Shift
 layers. An empty table is `00 00` (CRC `41d912ff`). With F12 disabled, table 1
 was the 13 bytes `00 01 | 06 01 00 80 00 00 00 80 00 00 00` (CRC `2dc49871`):
 the count is 1, and the 11-byte entry layout is not decoded yet.
+
+With F12 remapped to A (standard event, no modifiers), G HUB wrote
+`00 01 | 06 01 00 80 00 00 00 80 02 00 04`. The final byte is A's
+keyboard usage. Adding an existing test macro to F11 appended
+`15 01 01 00 00 80 00 80 00 00 00` and raised the entry count to 2.
+The macro reference and the routing fields need more varied captures.
+
+### Game Mode (`4523`)
+
+Function 0 writes a 16-byte bitmap. A control's index comes from `1B10`:
+function 0 returns the total count and function 1 `[offset]` reads up to
+eight control IDs as big-endian u16s. In the bitmap, control index `i`
+uses bit `i % 8` of byte `i // 8`.
+
+The default bitmap sets indices 76, 88, 98 and 113 (IDs `004f`, `018c`,
+`0159` and `018a`). Adding Caps Lock sets index 40 (ID `010d`) and adding
+F12 sets index 6 (ID `0150`). G HUB restored the baseline bitmap when
+returning to the default preset.
 
 ## G502 settings (`046d:c08b`)
 
