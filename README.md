@@ -227,6 +227,49 @@ Smoke check: switch on Test input, choose `lm rep`, set 1000 ms and press
 "Click in 3 s" with the cursor over the mouse pad. The pad shows about 10
 clicks/s.
 
+## Dual-keyboard desk visualizer
+
+Run LogiMagic's GUI or `./logimagic service` first. The desk visualizer uses
+one 48 kHz stereo playback stream for the G515 and G512. With both connected
+it drives 191 ANSI key zones. If one board disconnects it keeps animating the
+other. Start it or change its mode while it is running:
+
+```sh
+./logimagic visualizer --mode dual-link --spatial desk-radial
+./logimagic visualizer --mode dual-link --spatial stereo-split
+./logimagic visualizer --mode dual-link --spatial continuous-sweep
+./logimagic visualizer --mode individual --no-numpad-vu
+./logimagic visualizer --status
+./logimagic visualizer --stop
+```
+
+Desk Radial expands from the midpoint, and can display the master peak on the
+G512 numpad. Stereo Split assigns playback channels using the boards' left-to-right
+positions. Continuous Sweep maps logarithmic bands from 20 Hz to 20 kHz across
+the desk. Individual renders separate G/H-centered canvases. You can set the
+input gain with `--sensitivity 25..300` and the meter with `--numpad-vu` or
+`--no-numpad-vu`. The defaults are `individual`, `desk-radial`, a meter enabled,
+and 100% sensitivity.
+
+Install the optional `.[calibration]` extra in the environment that starts
+the LogiMagic service. Point a stationary camera at both keyboards from above
+and keep every key visible while the LEDs run through the scan. Close any app
+using that camera, then run:
+
+```sh
+./logimagic visualizer --calibrate --camera /dev/video0
+```
+
+Calibration saves key positions, RGB gains, and gamma lookup tables to
+`$XDG_CONFIG_HOME/logimagic/calibration_map.json` (defaults to
+`~/.config/logimagic/calibration_map.json`). Use `--profile PATH` to save or load
+a different map. Without a map, the G515 is assumed to be left of the G512.
+Mode, spatial layout, meter, and sensitivity are stored as `mode`, `spatial`,
+`numpad_vu`, and `sensitivity` in `visualizer.json` in the same directory.
+Stopping the visualizer restores saved lighting. Service shutdown darkens
+boards the visualizer drove. The device report cadence can affect how long
+a rendered 65 ms peak flash is visible.
+
 ## Lighting that stays on
 
 The G515 doesn't keep software lighting on its own. When it goes idle it

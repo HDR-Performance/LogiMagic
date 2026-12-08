@@ -83,3 +83,13 @@ class PlaybackAudioTest(unittest.TestCase):
         with patch.object(playback_audio.os, "read", side_effect=[b"abc", BlockingIOError, b"d", BlockingIOError]):
             self.assertEqual(stream.samples(), b"ab")
             self.assertEqual(stream.samples(), b"cd")
+
+    def test_stereo_48khz_reads_4096_frames_and_keeps_partial_stereo_sample(self) -> None:
+        stream = playback_audio.PlaybackAudio(sample_rate=48000, channels=2)
+        arguments = self.spawn.call_args.args[0]
+        self.assertIn("--rate=48000", arguments)
+        self.assertIn("--channels=2", arguments)
+        reads = [b"a" * 4096] * 5 + [b"xy", BlockingIOError, b"zw", BlockingIOError]
+        with patch.object(playback_audio.os, "read", side_effect=reads):
+            self.assertEqual(stream.samples(), b"a" * 16384)
+            self.assertEqual(stream.samples(), b"xyzw")

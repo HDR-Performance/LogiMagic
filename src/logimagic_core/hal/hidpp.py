@@ -64,13 +64,16 @@ class Device:
         self.sw_id = sw_id
         self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         self.short_reports = True
+        name = os.path.basename(path)
+        endpoint = f"/sys/class/hidraw/{name}/device"
         try:
-            name = os.path.basename(path)
-            with open(f"/sys/class/hidraw/{name}/device/report_descriptor", "rb") as f:
+            with open(f"{endpoint}/report_descriptor", "rb") as f:
                 self.short_reports = b"\x85\x10" in f.read()
         except OSError:
             pass
-        self._features = _FEATURE_CACHE.setdefault((path, index), {})
+        # A newly attached keyboard may be assigned the same hidraw number.
+        # The resolved HID device directory includes the enumeration instance.
+        self._features = _FEATURE_CACHE.setdefault((os.path.realpath(endpoint), index), {})
         self.notifications = []
 
     def close(self):

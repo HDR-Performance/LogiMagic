@@ -10,7 +10,11 @@ SAMPLE_RATE = 16000
 class PlaybackAudio:
     """Sample the default output monitor, without writing audio to disk."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, sample_rate: int = SAMPLE_RATE, channels: int = 1) -> None:
+        if sample_rate <= 0 or channels not in (1, 2):
+            raise ValueError("Playback requires a positive rate and one or two channels")
+        self.frame_bytes = channels * 2
+        self.max_bytes = 4096 if channels == 1 else 4096 * self.frame_bytes
         try:
             output = subprocess.check_output(["pactl", "get-default-sink"], text=True, timeout=3).strip()
             sources = subprocess.check_output(["pactl", "list", "short", "sources"], text=True, timeout=3)
@@ -25,8 +29,8 @@ class PlaybackAudio:
                     f"--device={monitor}",
                     "--raw",
                     "--format=s16le",
-                    f"--rate={SAMPLE_RATE}",
-                    "--channels=1",
+                    f"--rate={sample_rate}",
+                    f"--channels={channels}",
                     "--latency-msec=40",
                 ],
                 stdout=subprocess.PIPE,
@@ -41,7 +45,7 @@ class PlaybackAudio:
         self.remainder = b""
 
     def samples(self) -> bytes:
-        """Read a bounded block of the most recent mono PCM samples."""
+        """Read a bounded block of the most recent frame-aligned PCM samples."""
         data = bytearray(self.remainder)
         for _ in range(12):
             try:
@@ -53,9 +57,9 @@ class PlaybackAudio:
                     raise OSError("The playback audio monitor stopped")
                 break
             data.extend(chunk)
-        end = len(data) & ~1
+        end = len(data) - len(data) % self.frame_bytes
         self.remainder = bytes(data[end:])
-        return bytes(data[max(0, end - 4096) : end])
+        return bytes(data[max(0, end - self.max_bytes) : end])
 
     def active(self, now: float) -> bool:
         """Keep monitoring while the selected visualizer is running."""

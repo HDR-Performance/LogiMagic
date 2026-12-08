@@ -411,3 +411,18 @@ bit first within each byte. Compare consecutive reports to detect new
 presses. Multicolor Ripple uses these transitions as local triggers
 and sends per-key color frames with `8081`. The firmware Ripple preset
 continues to accept a single RGB value.
+
+### Dual-keyboard visualizer transport
+
+The desk visualizer uses the device-discovered feature indices. On the tested
+G512, full writes stage fourteen `[usage][R][G][B]` tuples per 64-byte
+`0x12` report where possible. The short commit begins `11 ff 0c 5a` when
+`8080` resolves to index `0c` and the desk worker uses software ID `0a`.
+Some frames use the verified fill command followed by sparse overrides.
+
+The G515 uses `8071` for setup and `8081` for streaming. The desk worker
+prefers USB-C product `046d:c355` (direct slot `ff`) and falls back to a
+paired G515 on the LIGHTSPEED receiver. The wired identity comes from the
+installer inventory, and feature probing precedes writes. The target pacing
+is 60 FPS over USB-C, 12 FPS through the receiver, and 10 FPS for G512.
+Measured wired throughput remains open.

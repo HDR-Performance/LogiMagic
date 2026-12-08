@@ -19,6 +19,7 @@ classifiers = [
 
 [project.optional-dependencies]
 gui = ["PySide6>=6.8,<7"]
+calibration = ["opencv-python-headless>=4.10,<5"]
 dev = ["build>=1.2,<2", "ruff==0.15.7", "mypy==1.19.1"]
 
 [project.scripts]
@@ -48,6 +49,14 @@ files = [
     "src/logimagic_core/config.py",
     "src/logimagic_core/cli.py",
     "src/logimagic_core/cli_macros.py",
+    "src/logimagic_core/cli_visualizer.py",
+    "src/logimagic_core/desk_config.py",
+    "src/logimagic_core/desk_output.py",
+    "src/logimagic_core/desk_session.py",
+    "src/logimagic_core/desk_visualizer.py",
+    "src/logimagic_core/desk_dsp.py",
+    "src/logimagic_core/calibration_profile.py",
+    "src/logimagic_core/camera_calibration.py",
     "src/logimagic_core/ipc.py",
     "src/logimagic_core/inventory.py",
     "src/logimagic_core/protocol/framing.py",

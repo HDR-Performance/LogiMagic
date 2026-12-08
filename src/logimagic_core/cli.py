@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 from . import buttons, hidpp, lighting, service
 from .cli_macros import bind, macro_import, macro_test, open_mouse, read_macros, run
+from .cli_visualizer import add_visualizer_parser, run_visualizer
 from .config import DEVICES
 from .inventory import scan
 
@@ -112,6 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("scan", help="list devices and capabilities as JSON")
+    add_visualizer_parser(commands)
     p = commands.add_parser("spy", help="log G502 button events in host mode (diagnostic)")
     p.add_argument("--seconds", type=float, default=30)
     p = commands.add_parser("lighting", help="show lighting zones, effects and key colours")
@@ -155,6 +157,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--hold-ms", type=float, default=200)
     args = parser.parse_args(argv)
     try:
+        if args.command == "visualizer":
+            return run_visualizer(args)
         if args.command == "lighting":
             return show_lighting(args.device)
         if args.command == "color":
@@ -165,7 +169,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run(args.dry_run, args.seconds)
         if args.command == "spy":
             return spy(args.seconds)
-    except (lighting.LightingError, hidpp.HidppError, RuntimeError) as error:
+    except (lighting.LightingError, hidpp.HidppError, RuntimeError, OSError) as error:
         print(f"logimagic: {error}", file=sys.stderr)
         return 1
     if args.command == "service":

@@ -81,3 +81,8 @@ G512 and G515 key LEDs and the G502 Primary and Logo zones. Headroom, Spectrum,
 Thermal, and Monochrome support a selectable base color. G515 Ripple also supports
 a base color through its software renderer. Keyboard audio effects radiate from
 the spacebar along a user-selected angle.
+
+The desk visualizer adds linked radial, stereo split, and continuous sweep
+effects for the 191 ANSI positions on the G515 and G512, plus independent
+per-board rendering. Optional camera calibration maps physical key positions
+and corrects LED output per board.

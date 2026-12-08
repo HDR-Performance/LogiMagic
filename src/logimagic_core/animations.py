@@ -210,7 +210,7 @@ class Sink8080:
             self.dev = self.open_device()
             self.light = lighting.Lighting(self.dev)
             self.need_select = True
-        self.last_frame = None
+            self.last_frame = None
 
     def send(self, frame):
         with self.lock:

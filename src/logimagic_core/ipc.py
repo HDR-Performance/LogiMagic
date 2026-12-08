@@ -98,6 +98,7 @@ def serve(allow_input_s: float = 0) -> None:
     except KeyboardInterrupt:
         pass
     finally:
+        server.service.shutdown_desk()
         server.service.profiles.stop.set()
         server.service.g512_stop.set()
         server.service.g512_reload.set()

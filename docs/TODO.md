@@ -55,6 +55,11 @@ Worked in order. Items 2-6 run in parallel on separate branches
       part of the G512, and the mouse logo responding.
 - [x] Add adjustable spacebar-origin direction for keyboard Audio Visualizer.
       Verified the 0° and 90° paths with quiet and loud test tones on both keyboards.
+- [x] Add dual-link and individual desk visualization and optional webcam
+      calibration. Calibration geometry and brightness matching are covered
+      with synthetic OpenCV frames.
+- [ ] Measure G515 USB-C streaming throughput and run a complete calibration
+      with a camera view of all 191 keys.
 - [ ] Observe the remaining Audio Visualizer styles and check G515 idle and
       wake while playback continues.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
