@@ -6,6 +6,10 @@ Supported features:
     8080 PER_KEY_LIGHTING    per-key colours, HID usage key IDs (G512)
     8081 PER_KEY_LIGHTING_V2 per-key colour ranges, usage − 3 key IDs (G515)
 """
+import time
+
+from .hidpp import HidppBusy
+
 COLOR_LED_EFFECTS = 0x8070
 RGB_EFFECTS = 0x8071
 PER_KEY_LIGHTING = 0x8080
@@ -261,20 +265,20 @@ class Lighting:
         self.take_control(idle)
         if idle:
             colors = {k: bytes(c // 2 for c in rgb) for k, rgb in colors.items()}
-        self._send_ranges(colors, None)
+        self._send_ranges(colors, None, retry_busy=not idle)
 
     def send_ranges_8081(self, colors):
         """One animation frame on an 8081 keyboard: ranges and commit only. The
         caller takes control and selects per-key mode once, before the first frame."""
-        self._send_ranges(colors, None)
+        self._send_ranges(colors, None, retry_busy=True)
 
     def _keys_8081(self, colors, base, idle=False):
         # Zone ff, effect index 1 (effect 0x13) hands the keys to software, as G HUB does.
         self.take_control(idle)
         self.dev.request(self.rgb_feature, 1, b"\xff\x01" + bytes(10) + b"\x00\x00\x01")
-        self._send_ranges(colors, base)
+        self._send_ranges(colors, base, retry_busy=not idle)
 
-    def _send_ranges(self, colors, base):
+    def _send_ranges(self, colors, base, retry_busy=False):
         ranges = []
         if base is not None:
             ranges += [(first, last, base) for first, last in G515_KEY_RANGES]
@@ -287,4 +291,11 @@ class Lighting:
         for start in range(0, len(ranges), 3):
             payload = b"".join(bytes([a, b]) + rgb for a, b, rgb in ranges[start:start + 3])
             self.dev.request(self.key_v2_feature, 5, payload)
+        if retry_busy:
+            for delay in (0.025, 0.05, 0.1, 0.2):
+                try:
+                    self.dev.request(self.key_v2_feature, 7)
+                    return
+                except HidppBusy:
+                    time.sleep(delay)
         self.dev.request(self.key_v2_feature, 7)

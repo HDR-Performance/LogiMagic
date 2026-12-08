@@ -24,6 +24,10 @@ class HidppError(Exception):
     pass
 
 
+class HidppBusy(HidppError):
+    pass
+
+
 def find_hidpp_node(vendor=0x046D, product=None):
     """Return /dev/hidrawN paths of HID++ interfaces for a USB vendor/product."""
     nodes = []
@@ -92,13 +96,15 @@ class Device:
     def request(self, feature_index, function, params=b"", long=False, timeout=2.0):
         self._write(feature_index, function, params, long)
         deadline = time.monotonic() + timeout
+        request_id = (function << 4) | self.sw_id
         while (left := deadline - time.monotonic()) > 0:
             data = self.read(left)
             if not data or data[0] not in (SHORT, LONG, VERY_LONG) or data[1] != self.index:
                 continue
-            if data[2] == 0xFF and data[3] == feature_index:  # HID++ 2.0 error
-                raise HidppError(f"feature {feature_index:#x} fn {function}: error {data[5]:#x}")
-            if data[2] == feature_index and data[3] == ((function << 4) | self.sw_id):
+            if data[2] == 0xFF and data[3] == feature_index and data[4] == request_id:
+                error = HidppBusy if data[5] == 0x08 else HidppError
+                raise error(f"feature {feature_index:#x} fn {function}: error {data[5]:#x}")
+            if data[2] == feature_index and data[3] == request_id:
                 return data[4:]
             if data[3] & 0x0F == 0:  # notification, keep for the caller
                 self.notifications.append(data)

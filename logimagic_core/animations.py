@@ -31,7 +31,7 @@ DEFAULTS = {
     "wave": {"period": 4000, "brightness": 100, "direction": "right"},
     "starlight": {"color": "ffffff", "background": "101040", "period": 1500, "brightness": 100},
 }
-FPS = {"g515": 25, "g512": 10}   # a full G515 frame takes ~30 ms, a G512 frame ~76 ms
+FPS = {"g515": 12, "g512": 10}   # Allow the G515 receiver time between frame commits.
 
 
 def normalize(params):
@@ -162,7 +162,7 @@ class Sink8081:
             self.light.send_ranges_8081(frame)
 
     def reset(self, select=True):
-        """After a wake (control only) or a reconnect or error (select too)."""
+        """Renew control before the next frame, reselecting per-key mode if requested."""
         with self.lock:
             if select:
                 self.need_select = True

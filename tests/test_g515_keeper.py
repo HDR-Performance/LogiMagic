@@ -2,9 +2,9 @@ import os
 import tempfile
 import unittest
 from contextlib import nullcontext
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
-from logimagic_core import hidpp, service
+from logimagic_core import hidpp, lighting, service
 
 
 class G515KeeperTest(unittest.TestCase):
@@ -68,3 +68,28 @@ class G515KeeperTest(unittest.TestCase):
                 patch.object(hidpp, "Device", return_value=nullcontext(receiver)):
             self.svc._keeper()
         self.assertEqual(events, ["idle", "wake"])
+
+    def test_busy_animation_commit_retries_without_reuploading_ranges(self):
+        device = Mock()
+        device.feature_index.side_effect = {lighting.COLOR_LED_EFFECTS: None,
+                                            lighting.RGB_EFFECTS: 9,
+                                            lighting.PER_KEY_LIGHTING: None,
+                                            lighting.PER_KEY_LIGHTING_V2: 10}.get
+        light = lighting.Lighting(device)
+        device.request.side_effect = [None, hidpp.HidppBusy("busy"), None]
+        with patch.object(lighting.time, "sleep") as sleep:
+            light.send_ranges_8081({4: bytes.fromhex("112233")})
+        self.assertEqual(device.request.call_args_list,
+                         [call(10, 5, bytes.fromhex("0101112233")), call(10, 7), call(10, 7)])
+        sleep.assert_called_once_with(0.025)
+
+    def test_error_reply_is_matched_to_the_request(self):
+        device = hidpp.Device.__new__(hidpp.Device)
+        device.index = 1
+        device.sw_id = 7
+        device._write = Mock()
+        device.read = Mock(side_effect=[bytes.fromhex("11 01 ff 0a 7e 08"),
+                                        bytes.fromhex("11 01 ff 0a 77 08")])
+        with self.assertRaises(hidpp.HidppBusy):
+            device.request(10, 7)
+        self.assertEqual(device.read.call_count, 2)
