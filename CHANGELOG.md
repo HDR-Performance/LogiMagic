@@ -10,6 +10,7 @@ Notable changes to LogiMagic are documented here. The format follows
 - G512 and G515 animation changes keep the running renderer, and explicit
   Start resumes paused playback. The lighting panel remembers the tab used
   to start the animation.
+- Retry busy G512 animation commits and skip duplicate frames.
 - Reduce per-key lighting reports during software animations on both
   keyboards.
 

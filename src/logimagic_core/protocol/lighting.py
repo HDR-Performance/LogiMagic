@@ -372,7 +372,8 @@ class Lighting:
         if (len(frame) - count + 13) // 14 + 1 < (len(frame) + 13) // 14:
             self.dev.request(self.key_feature, 4, page.to_bytes(2, "big") + background)
             frame = {key: color for key, color in frame.items() if color != background}
-        self.write_frame(frame, page)
+        self._stage_frame_8080(frame, page)
+        self._commit_with_retry(self.key_feature, 5)
 
     def _stage_frame_8080(self, frame, page):
         entries = list(frame.items())
@@ -430,10 +431,15 @@ class Lighting:
 
     def _commit_frame_8081(self, retry_busy):
         if retry_busy:
-            for delay in (0.025, 0.05, 0.1, 0.2):
-                try:
-                    self.dev.request(self.key_v2_feature, 7)
-                    return
-                except HidppBusy:
-                    time.sleep(delay)
-        self.dev.request(self.key_v2_feature, 7)
+            self._commit_with_retry(self.key_v2_feature, 7)
+        else:
+            self.dev.request(self.key_v2_feature, 7)
+
+    def _commit_with_retry(self, feature, function):
+        for delay in (0.025, 0.05, 0.1, 0.2):
+            try:
+                self.dev.request(feature, function)
+                return
+            except HidppBusy:
+                time.sleep(delay)
+        self.dev.request(feature, function)

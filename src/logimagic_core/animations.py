@@ -197,6 +197,7 @@ class Sink8080:
         self.dev = None
         self.light = None
         self.need_select = True
+        self.last_frame = None
 
     def keys(self):
         """Every light the keyboard reports, so the animation covers them all."""
@@ -209,6 +210,7 @@ class Sink8080:
             self.dev = self.open_device()
             self.light = lighting.Lighting(self.dev)
             self.need_select = True
+        self.last_frame = None
 
     def send(self, frame):
         with self.lock:
@@ -216,10 +218,14 @@ class Sink8080:
             if self.need_select:
                 self.light.off("all")
                 self.need_select = False
-            self.light.write_animation_frame_8080(frame)
+            if frame != self.last_frame:
+                self.light.write_animation_frame_8080(frame)
+                self.last_frame = frame
 
     def reset(self, select=True):
-        self.need_select = True
+        with self.lock:
+            self.need_select = True
+            self.last_frame = None
 
     def close(self):
         with self.lock:

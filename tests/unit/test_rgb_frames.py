@@ -62,3 +62,19 @@ class G512FrameTest(unittest.TestCase):
                 call(12, 5),
             ],
         )
+
+    def test_8080_busy_commit_does_not_restage_the_frame(self) -> None:
+        from unittest.mock import Mock, call, patch
+
+        from logimagic_core import lighting
+        from logimagic_core.hal.hidpp import HidppBusy
+
+        dev = Mock()
+        dev.feature_index.side_effect = {lighting.COLOR_LED_EFFECTS: 13, lighting.PER_KEY_LIGHTING: 12}.get
+        light = lighting.Lighting(dev)
+        dev.request.side_effect = [None, HidppBusy("commit busy"), None]
+        with patch("logimagic_core.protocol.lighting.time.sleep") as sleep:
+            light.write_animation_frame_8080({4: bytes.fromhex("ff0000")})
+        self.assertEqual(dev.request.call_args_list[-2:], [call(12, 5)] * 2)
+        self.assertEqual(dev.request.call_count, 3)
+        sleep.assert_called_once_with(0.025)
