@@ -1,0 +1,107 @@
+"""Minimal HID++ 2.0 access over /dev/hidraw.
+
+Written from the protocol notes in hidpp-protocol-notes.md. Not derived from
+Solaar's code.
+"""
+import glob
+import os
+import random
+import select
+import time
+
+SHORT, LONG = 0x10, 0x11
+SHORT_LEN, LONG_LEN = 7, 20
+SW_ID = 0x0B  # distinct from G HUB (0xA) so replies are easy to tell apart
+
+ROOT = 0x0000
+FEATURE_SET = 0x0001
+ONBOARD_PROFILES = 0x8100
+MOUSE_BUTTON_SPY = 0x8110
+
+
+class HidppError(Exception):
+    pass
+
+
+def find_hidpp_node(vendor=0x046D, product=None):
+    """Return /dev/hidrawN paths of HID++ interfaces for a USB vendor/product."""
+    nodes = []
+    for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            with open(os.path.join(path, "device", "uevent")) as f:
+                uevent = dict(line.strip().split("=", 1) for line in f if "=" in line)
+            with open(os.path.join(path, "device", "report_descriptor"), "rb") as f:
+                descriptor = f.read()
+        except OSError:
+            continue
+        _bus, vid, pid = uevent.get("HID_ID", "0:0:0").split(":")
+        if int(vid, 16) != vendor or (product is not None and int(pid, 16) != product):
+            continue
+        # HID++ interfaces declare vendor usage page 0xFF00 with report IDs 0x10/0x11.
+        if b"\x06\x00\xff" in descriptor and b"\x85\x11" in descriptor:
+            nodes.append("/dev/" + os.path.basename(path))
+    return nodes
+
+
+class Device:
+    def __init__(self, path, index=0xFF):
+        self.path = path
+        self.index = index
+        self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+        self._features = {}
+        self.notifications = []
+
+    def close(self):
+        os.close(self.fd)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def _write(self, feature_index, function, params, long=False):
+        long = long or len(params) > SHORT_LEN - 4
+        header = bytes([LONG if long else SHORT, self.index, feature_index, (function << 4) | SW_ID])
+        os.write(self.fd, (header + bytes(params)).ljust(LONG_LEN if long else SHORT_LEN, b"\x00"))
+
+    def read(self, timeout=1.0):
+        ready, _, _ = select.select([self.fd], [], [], timeout)
+        if not ready:
+            return None
+        return os.read(self.fd, 64)
+
+    def request(self, feature_index, function, params=b"", long=False, timeout=2.0):
+        self._write(feature_index, function, params, long)
+        deadline = time.monotonic() + timeout
+        while (left := deadline - time.monotonic()) > 0:
+            data = self.read(left)
+            if not data or data[0] not in (SHORT, LONG) or data[1] != self.index:
+                continue
+            if data[2] == 0xFF and data[3] == feature_index:  # HID++ 2.0 error
+                raise HidppError(f"feature {feature_index:#x} fn {function}: error {data[5]:#x}")
+            if data[2] == feature_index and data[3] == ((function << 4) | SW_ID):
+                return data[4:]
+            if data[3] & 0x0F == 0:  # notification, keep for the caller
+                self.notifications.append(data)
+        raise HidppError(f"timeout on feature {feature_index:#x} fn {function}")
+
+    def ping(self):
+        token = random.randrange(256)
+        reply = self.request(0, 1, bytes([0, 0, token]))
+        return reply[0], reply[1]  # protocol major, minor
+
+    def feature_index(self, feature_id):
+        if feature_id not in self._features:
+            reply = self.request(0, 0, bytes([feature_id >> 8, feature_id & 0xFF]))
+            self._features[feature_id] = reply[0] or None
+        return self._features[feature_id]
+
+    def features(self):
+        index = self.feature_index(FEATURE_SET)
+        count = self.request(index, 0)[0]
+        result = []
+        for i in range(count + 1):
+            reply = self.request(index, 1, bytes([i]))
+            result.append((i, (reply[0] << 8) | reply[1], reply[3]))
+        return result

@@ -1,0 +1,55 @@
+"""Virtual input device through /dev/uinput (Linux), standard library only."""
+import fcntl
+import os
+import struct
+import time
+
+EV_SYN, EV_KEY = 0x00, 0x01
+SYN_REPORT = 0
+
+BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA = 0x110, 0x111, 0x112, 0x113, 0x114
+
+# G HUB stores mouse buttons as HID button usages (1 = primary).
+MOUSE_BUTTONS = {1: BTN_LEFT, 2: BTN_RIGHT, 3: BTN_MIDDLE, 4: BTN_SIDE, 5: BTN_EXTRA}
+
+UI_SET_EVBIT = 0x40045564
+UI_SET_KEYBIT = 0x40045565
+UI_DEV_CREATE = 0x5501
+UI_DEV_DESTROY = 0x5502
+
+EVENT = struct.Struct("llHHi")
+
+
+class VirtualInput:
+    """A virtual mouse and keyboard that plays macro output."""
+
+    def __init__(self, name="LogiMagic virtual input", keys=range(1, 249)):
+        self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
+        fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
+        for code in list(keys) + list(MOUSE_BUTTONS.values()):
+            fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
+        # Legacy uinput_user_dev: name[80], input_id (4 x u16), ff_effects_max,
+        # absmax/absmin/absfuzz/absflat[64].
+        user_dev = struct.pack("80sHHHHi", name.encode()[:79], 0x06, 0x1D50, 0x4C4D, 1, 0)
+        user_dev += b"\x00" * (4 * 64 * 4)
+        os.write(self.fd, user_dev)
+        fcntl.ioctl(self.fd, UI_DEV_CREATE)
+        time.sleep(0.05)  # let the compositor pick up the new device
+
+    def emit(self, code, value):
+        now = time.time()
+        sec, usec = int(now), int((now % 1) * 1_000_000)
+        os.write(self.fd, EVENT.pack(sec, usec, EV_KEY, code, value))
+        os.write(self.fd, EVENT.pack(sec, usec, EV_SYN, SYN_REPORT, 0))
+
+    def close(self):
+        try:
+            fcntl.ioctl(self.fd, UI_DEV_DESTROY)
+        finally:
+            os.close(self.fd)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()

@@ -28,6 +28,37 @@ and the G502 as a direct device. Compare the reported feature counts with the
 [Solaar baseline](solaar-baseline.md). The G515's Primary zone lists six effects
 and reports `null` for its active effect.
 
+## Macros (in progress)
+
+LogiMagic plays macros through a virtual input device (`/dev/uinput`), the
+same way G HUB plays them in host mode. It uses only the Python standard
+library. Your desktop user needs write access to `/dev/uinput` and to the
+mouse's `hidraw` node; on Omarchy both are granted to the logged-in user.
+
+Macros live in `~/.config/logimagic/macros.json`. They follow G HUB's modes:
+`once`, `held` (repeat while held), `toggle` and `sequence`
+(press/release). See `logimagic_core/macros.py` for the step format.
+
+```sh
+./logimagic macro import settings.json     # G HUB settings JSON (from settings.db)
+./logimagic macro list
+./logimagic macro test "Rapid Fire" --hold-ms 1000   # dry run, prints events
+```
+
+Smoke check: importing a G HUB "Rapid Fire" macro (click, 25 ms, repeat while
+held) and running `macro test "Rapid Fire" --hold-ms 1000` prints 40 button
+downs.
+
+Binding a macro to a mouse button is not finished. It needs the format of
+the G502's host-mode button events, which this command logs:
+
+```sh
+./logimagic spy --seconds 40
+```
+
+It puts the G502 in host mode with button reporting on, just as G HUB does,
+prints each HID++ event, and restores the previous state when it exits.
+
 ## License
 
 [MIT](LICENSE).

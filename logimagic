@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""Read-only Logitech device inventory through Solaar."""
+"""LogiMagic: configure Logitech mice and keyboards on Linux."""
 import argparse
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from logimagic_core import hidpp, macros  # noqa: E402
+
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "logimagic")
+MACROS_FILE = os.path.join(CONFIG_DIR, "macros.json")
+G502_PID = 0xC08B
 
 PAIRED = re.compile(r"  (\d+|None): (.+)")
 FIELD = re.compile(r" {2,5}(Device path|USB id|WPID|Kind|Protocol|Report Rate) *: (.+)")
@@ -106,11 +113,125 @@ def scan():
     return 0
 
 
+def open_mouse():
+    nodes = hidpp.find_hidpp_node(product=G502_PID)
+    if not nodes:
+        raise SystemExit("logimagic: no G502 HID++ interface found.")
+    return hidpp.Device(nodes[0])
+
+
+def spy(seconds):
+    """Enable G HUB-style host-mode button reporting and log raw events."""
+    with open_mouse() as dev:
+        onboard = dev.feature_index(hidpp.ONBOARD_PROFILES)
+        button_spy = dev.feature_index(hidpp.MOUSE_BUTTON_SPY)
+        if not onboard or not button_spy:
+            raise SystemExit("logimagic: this mouse lacks onboard profiles or button spy.")
+        mode = dev.request(onboard, 2)[0]
+        mapping = dev.request(button_spy, 3)[:16]
+        print(f"device {dev.path}: onboard mode {mode}, spy index {button_spy:#x}, "
+              f"mapping {mapping.hex(' ')}", file=sys.stderr)
+        try:
+            if mode != 2:
+                dev.request(onboard, 1, b"\x02")
+            dev.request(button_spy, 1)
+            dev.request(button_spy, 4, bytes(range(1, 6)), long=True)
+            print(f"Press the mouse buttons now ({seconds} s). Ctrl+C stops.", file=sys.stderr)
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                while dev.notifications:
+                    data = dev.notifications.pop(0)
+                    print(f"{time.time():.3f} {data[:20].hex(' ')}", flush=True)
+                data = dev.read(0.2)
+                if data and data[3] & 0x0F == 0:
+                    print(f"{time.time():.3f} {data[:20].hex(' ')}", flush=True)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            dev.request(button_spy, 2)
+            if mode != 2:
+                dev.request(onboard, 1, bytes([mode]))
+            print("button spy stopped, mouse restored", file=sys.stderr)
+    return 0
+
+
+def read_macros():
+    try:
+        return macros.load(MACROS_FILE)
+    except FileNotFoundError:
+        return []
+
+
+def write_macros(items):
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    tmp = MACROS_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"macros": items}, f, indent=2)
+    os.replace(tmp, MACROS_FILE)
+
+
+def macro_import(path):
+    with open(path) as f:
+        data = json.load(f)
+    cards = data.get("cards", {}).get("cards", [])
+    found = {}
+    for card in cards:
+        if card.get("attribute") != "MACRO_PLAYBACK":
+            continue
+        try:
+            found[card["name"]] = macros.from_ghub_card(card)  # later cards win
+        except macros.MacroError as error:
+            print(f"skipped: {error}", file=sys.stderr)
+    existing = {m["name"]: m for m in read_macros()}
+    existing.update(found)
+    write_macros(list(existing.values()))
+    print(f"imported {len(found)} macro(s) into {MACROS_FILE}: {', '.join(found)}")
+    return 0
+
+
+class PrintOutput:
+    def __init__(self):
+        self.start = time.monotonic()
+
+    def emit(self, code, value):
+        print(f"{(time.monotonic() - self.start) * 1000:7.1f} ms  code {code:#x} {'down' if value else 'up'}")
+
+
+def macro_test(name, hold_ms):
+    macro = next((m for m in read_macros() if m["name"] == name), None)
+    if macro is None:
+        raise SystemExit(f"logimagic: no macro named {name!r}")
+    player = macros.Player(macro, PrintOutput())
+    player.press()
+    time.sleep(hold_ms / 1000)
+    player.release()
+    player.stop()
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("scan", help="list devices and capabilities as JSON")
-    parser.parse_args()
+    p = commands.add_parser("spy", help="log G502 button events in host mode (diagnostic)")
+    p.add_argument("--seconds", type=float, default=30)
+    m = commands.add_parser("macro", help="manage macros").add_subparsers(dest="action", required=True)
+    p = m.add_parser("import", help="import macros from a G HUB settings JSON export")
+    p.add_argument("path")
+    m.add_parser("list", help="list macros")
+    p = m.add_parser("test", help="dry-run a macro and print the events it would send")
+    p.add_argument("name")
+    p.add_argument("--hold-ms", type=float, default=200)
+    args = parser.parse_args()
+    if args.command == "spy":
+        return spy(args.seconds)
+    if args.command == "macro":
+        if args.action == "import":
+            return macro_import(args.path)
+        if args.action == "list":
+            print(json.dumps(read_macros(), indent=2))
+            return 0
+        return macro_test(args.name, args.hold_ms)
     return scan()
 
 
