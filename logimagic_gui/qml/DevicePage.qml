@@ -8,7 +8,7 @@ Item {
     id: page
     signal back
 
-    // section: "sensitivity" | "assignments" | "lighting" | "settings"
+    // section: "sensitivity" | "assignments" | "lighting" | "gamemode" | "settings"
     property string section: "lighting"
     readonly property string device: backend.lightDevice
     readonly property bool isMouse: device === "g502"
@@ -26,6 +26,7 @@ Item {
     property string effect: "fixed"
     property string button: ""          // selected G502 button
     property int mouseView: 1
+    property bool gameDisable: true     // what a drag across keys does in Game Mode
 
     function hex(c) { return c.toString().slice(1, 7) }
     function selectedList() { return Object.keys(selected).map(Number) }
@@ -61,11 +62,14 @@ Item {
                     model: page.sections
                     delegate: RailButton {
                         required property string modelData
+                        // Game Mode is decoded for the G512 only (feature 4522).
+                        readonly property bool available: modelData !== "gamemode" || page.device === "g512"
                         icon: modelData
-                        tip: page.sectionNames[modelData] + (modelData === "gamemode" ? " (not built yet)" : "")
+                        tip: page.sectionNames[modelData]
+                             + (available ? "" : " (the G515's Game Mode format isn't decoded yet)")
                         active: page.section === modelData
-                        enabled: modelData !== "gamemode"
-                        onClicked: page.section = modelData
+                        opacity: available ? 1 : 0.3    // stays hoverable so the tooltip shows
+                        onClicked: if (available) page.section = modelData
                     }
                 }
                 Item { Layout.fillHeight: true }
@@ -110,6 +114,12 @@ Item {
                         active: page.section === "assignments"
                         visible: active
                         sourceComponent: AssignmentsPanel { ctx: page }
+                    }
+                    Loader {
+                        width: parent.width
+                        active: page.section === "gamemode"
+                        visible: active
+                        sourceComponent: GameModePanel {}
                     }
                 }
             }
@@ -161,10 +171,17 @@ Item {
                     visible: !page.isMouse && page.section !== "settings"
                     theme: Theme
                     keys: backend.layoutKeys
-                    colors: backend.keyColors
-                    selected: page.selected
-                    interactive: page.section === "lighting"
+                    colors: page.section === "gamemode" ? ({}) : backend.keyColors
+                    selected: page.section === "gamemode" ? ({}) : page.selected
+                    marked: page.section === "gamemode" ? backend.gameModeMarks : ({})
+                    interactive: page.section === "lighting" || page.section === "gamemode"
                     onKeyTouched: (usage, first) => {
+                        if (page.section === "gamemode") {
+                            // The first key decides: a drag disables or enables like it.
+                            if (first) page.gameDisable = backend.gameModeMarks[String(usage)] === undefined
+                            backend.setGameKey(usage, page.gameDisable)
+                            return
+                        }
                         if (page.lightTab !== 1) page.lightTab = 1
                         if (page.brush) {
                             backend.paintKeys([usage], page.hex(page.paintColor))
