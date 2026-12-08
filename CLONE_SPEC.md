@@ -42,7 +42,7 @@ Evidence key:
 | K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed, Cycle and Breathing work; sampled Breathing on hardware through 8070 fn12. Hardware Wave and Ripple parameters remain open |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
 | K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
-| K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | TODO: needs the divert event format |
+| K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: F1 press and release format captured; host assignment implementation in progress |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | PASS: Game Mode section, keys clicked on the keyboard, legend, Restore default settings (Windows keys); list written with 4522 fn3 + fn1, saved and re-sent at start; MCP tools. The keyboard can't report or switch Game Mode on/off, so that stays on its key |
 | K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
 | K8 | Animations tab (software effects) | UI | PARTIAL: Breathing, Cycle, Wave and Starlight with an animated preview, persistence and 8080 frames. Idle uses readable Linux input events. Offscreen and simulated-device checks passed |
@@ -66,7 +66,7 @@ Evidence key:
 | --- | --- | --- | --- |
 | A1 | Profiles: Desktop default plus per-game/app profiles | UI profile selector; CFG | PASS: create, switch, delete, apps; lighting, assignments and DPI per profile; switch tested with a config copy |
 | A2 | Auto-switch profile on the active application | UI | PASS: Hyprland activewindow events and a persistent profile; focused class read live |
-| A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | PARTIAL: apply Fixed or Off to all connected devices from Presets; routing and failure reporting checked with simulated devices. Shared animation and phase sync remain open |
+| A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | PARTIAL: apply Fixed, Off, Cycle or Breathing with shared options. Routing and failure reporting checked with simulated devices. Animation phase sync remains open |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |
 | A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen with the integrated Game Mode, effects, macros, assignments and G515 settings |

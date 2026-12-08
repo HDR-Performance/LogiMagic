@@ -252,9 +252,11 @@ keyboard to report that key to the software:
 A Linux implementation can take the same approach: divert the key, read the
 HID++ events, and send the assigned action through uinput.
 
-The existing G512 captures show successful F1 and F12 diversion requests,
-but contain no unsolicited `1BC0` event, including in 64-byte reports.
-The next capture needs a physical press and release of a diverted key.
+Three physical taps of diverted F1 produced unsolicited function 0,
+software ID 0 reports. The payload is `[page u16 BE][usage u16 BE]`:
+`00 07 00 3a` on press and `00 07 00 00` on release. The release retains
+the keyboard page and clears the usage. Overlapping diverted presses
+still need a capture to establish how their releases are reported.
 
 ### Game Mode (`4522`)
 

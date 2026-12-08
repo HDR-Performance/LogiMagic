@@ -740,21 +740,32 @@ class Service:
             return {"ok": True}
 
     def sync_lighting(self, params, client):
-        """Apply a shared fixed colour or Off to all connected devices."""
+        """Apply a preset and its options to all connected devices."""
         color = params["color"]
-        if color != "off":
-            color = lighting.parse_color(color).hex()
-        applied, failed = [], {}
-        for name, connected in self.devices({}, client).items():
-            if not connected:
-                continue
-            try:
-                self.set_color({"device": name, "color": color, "zone": "all"}, client)
-            except (OSError, LookupError, hidpp.HidppError, lighting.LightingError) as error:
-                failed[name] = str(error)
-            else:
-                applied.append(name)
-        return {"color": color, "applied": applied, "failed": failed}
+        preset = {"zone": "all", "color": color}
+        if color in ("cycle", "breathing"):
+            effect = animations.normalize({"effect": color, "color": params.get("rgb"),
+                                           "period": params.get("period"),
+                                           "brightness": params.get("brightness")})
+            if effect["period"] < (1000 if color == "cycle" else 500):
+                raise ValueError("Period is below the minimum for this hardware preset")
+            preset.update(period=effect["period"], brightness=effect["brightness"])
+            if color == "breathing":
+                preset["rgb"] = effect["color"]
+        elif color != "off":
+            preset["color"] = lighting.parse_color(color).hex()
+        applied, failed = {}, {}
+        with self.profiles.lock, self.lighting_write_lock:
+            for name, connected in self.devices({}, client).items():
+                if not connected:
+                    continue
+                try:
+                    self.set_color({"device": name, **preset}, client)
+                except (OSError, LookupError, hidpp.HidppError, lighting.LightingError) as error:
+                    failed[name] = str(error)
+                else:
+                    applied[name] = self.lighting_state.get(name, {})
+        return {"applied": applied, "failed": failed}
 
     def get_lighting(self, params, client):
         """Zones, effects, key layout and current key colours for the editor."""

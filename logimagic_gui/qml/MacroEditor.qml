@@ -486,6 +486,7 @@ Item {
         id: deleteDialog
         property string macroName
         anchors.centerIn: parent
+        width: Math.min(420, parent.width - 32)
         title: "Delete macro?"
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel

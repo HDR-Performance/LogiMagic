@@ -119,8 +119,8 @@ open.
     presets in the service. Animation frames pause on the G515's idle
     event. On the G512, they pause after 60 seconds without input when
     the service has read access to the keyboard's Linux input event node.
-    In Presets, **Apply to all devices** applies Fixed or Off to every
-    connected device and saves the result in the active profile.
+    In Presets, **Apply to all devices** shares the selected preset and its
+    options with all connected devices and saves them in the active profile.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are
     the defaults (both Windows keys); **Restore default settings** goes back

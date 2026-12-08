@@ -557,14 +557,17 @@ class Backend(QObject):
     def syncingLighting(self):
         return self._syncing_lighting
 
-    @Slot(str)
-    def syncLighting(self, color):
+    @Slot(str, str, int, int)
+    def syncLighting(self, effect, color, period, brightness):
         if self._syncing_lighting:
             return
         self._syncing_lighting = True
         self._light_status = "Applying lighting…"
         self.lightingChanged.emit()
-        self._async("sync_lighting", "sync_lighting", {"color": color})
+        self._async("sync_lighting", "sync_lighting", {
+            "color": color if effect == "fixed" else effect, "rgb": color,
+            "period": period, "brightness": brightness,
+        })
 
     @Slot(str, str, str, int, int, str)
     def applyAnimation(self, effect, color, background, period, brightness, direction):
@@ -615,14 +618,16 @@ class Backend(QObject):
             else:
                 applied = result["applied"]
                 if self._light["device"] in applied:
-                    color = result["color"]
-                    state = {"mode": "preset", "zones": {"all": {"color": color}}}
+                    state = applied[self._light["device"]]
+                    color = state.get("zones", {}).get("all", {}).get("color")
                     with self._frame_lock:
                         self._light["state"] = state
-                        self._light["frame"] = {
-                            str(key["usage"]): "000000" if color == "off" else color
-                            for key in self._light["layout"]
-                        }
+                        if color == "off" or (color and len(color) == 6):
+                            self._light["frame"] = {
+                                str(key["usage"]): "000000" if color == "off" else color
+                                for key in self._light["layout"]
+                            }
+                    self.lightingLoaded.emit()
                 self._light_status = ("Applied to " + ", ".join(DEVICE_NAMES[name] for name in applied)
                                       if applied else "Lighting was not applied")
                 if result["failed"]:

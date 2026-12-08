@@ -114,7 +114,7 @@ Column {
             Slider {
                 id: periodSlider
                 width: parent.width
-                from: 500; to: 60000; stepSize: 100; value: 4000
+                from: ctx.effect === "cycle" ? 1000 : 500; to: 60000; stepSize: 100; value: 4000
                 onPressedChanged: if (!pressed && visible) panel.applyPreset()
             }
             SectionLabel { text: "Effect brightness  " + brightSlider.value + "%" }
@@ -127,9 +127,9 @@ Column {
         }
         GButton {
             label: backend.syncingLighting ? "Applying lighting…" : "Apply to all devices"
-            visible: ctx.effect === "fixed" || ctx.effect === "off"
             enabled: backend.devices.filter(device => device.connected).length > 1
-            onClicked: backend.syncLighting(ctx.effect === "off" ? "off" : ctx.hex(ctx.paintColor))
+            onClicked: backend.syncLighting(ctx.effect, ctx.hex(ctx.paintColor),
+                                             periodSlider.value, brightSlider.value)
         }
     }
 
