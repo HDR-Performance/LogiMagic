@@ -419,7 +419,7 @@ class Backend(QObject):
         zones = state.get("zones", {})
         effect = zones.get("all") or (next(iter(zones.values())) if zones else {})
         color = effect.get("color", "")
-        if color in ("off", "cycle", "breathing"):
+        if color in ("off", "cycle", "breathing", "wave", "ripple"):
             return {"effect": color, "color": effect.get("rgb", ""), "period": effect.get("period", 0),
                     "brightness": effect.get("brightness", 100)}
         return {"effect": "fixed", "color": color} if len(color) == 6 else {}
@@ -459,7 +459,7 @@ class Backend(QObject):
         if state.get("mode") == "freestyle" and state.get("frame"):
             return state["frame"]
         color = (state.get("zones", {}).get("all") or {}).get("color", "")
-        if len(color) == 6:
+        if len(color) == 6 and color != "ripple":
             return {str(k["usage"]): color for k in self.layoutFor(device)}
         return {}
 
@@ -527,6 +527,8 @@ class Backend(QObject):
             params.update(color="cycle", period=period, brightness=brightness)
         elif effect == "breathing":
             params.update(color="breathing", rgb=color, period=period, brightness=brightness)
+        elif effect in lighting.G512_EFFECT_PRESETS:
+            params["color"] = effect
         else:
             params["color"] = color
             if self._light["per_key"]:

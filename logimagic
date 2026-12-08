@@ -185,6 +185,8 @@ def set_color(args):
             light.cycle(args.period, args.brightness, args.zone)
         elif args.color == "breathing":
             light.breathe(lighting.parse_color(args.rgb), args.period, args.brightness, args.zone)
+        elif args.device == "g512" and args.color in lighting.G512_EFFECT_PRESETS:
+            light.g512_preset(args.color, args.zone)
         else:
             light.fixed(lighting.parse_color(args.color), args.zone)
     return 0
@@ -352,7 +354,7 @@ def main():
     p.add_argument("device", choices=DEVICES)
     p = commands.add_parser("color", help="set a fixed colour, cycle, breathing or off")
     p.add_argument("device", choices=DEVICES)
-    p.add_argument("color", help="RRGGBB, cycle, breathing, off, or onboard (G515: return to the keyboard's own effect)")
+    p.add_argument("color", help="RRGGBB, cycle, breathing, off, wave/ripple (G512), or onboard (G515)")
     p.add_argument("--zone", default="all", help="primary, logo or all")
     p.add_argument("--period", type=int, default=8000, help="cycle or breathing period in ms")
     p.add_argument("--brightness", type=int, default=100, help="cycle or breathing brightness in percent")

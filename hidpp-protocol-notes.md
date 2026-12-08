@@ -63,8 +63,16 @@ through the breathing cycle. The breathing payload was checked on the G502
 zones and G512.
 
 Zone `00` is Primary and `01` is Logo. With Cycle, the device sends an
-unsolicited `8070` event at the end of each loop. G HUB answers with
-function 13 `[zone] [u16 correction]`, which keeps several devices in step.
+unsolicited `8070` function 0 report roughly one third of a period after
+setting the effect and once per period thereafter. G HUB sometimes
+answers with function 13 `[zone][correction i16 BE]`.
+The next report arrives approximately one period minus the correction
+in milliseconds. In the G502 capture, a correction of `+2579` ms on an
+8000 ms cycle produced a 5424 ms interval. A correction of `-3938` ms
+produced an 11935 ms interval. One 5000 ms sample corrected by `+1792` ms
+arrived after 3327 ms instead of 3208 ms, consistent with a firmware
+limit near one third of the period. The correction bounds and event
+timing on the G512 still need verification.
 
 ### Host-mode takeover
 
@@ -219,6 +227,20 @@ features than the G515:
 The G512 uses the same format as the G502:
 `00 01 00 dc ff 02` sets zone 0 to static `#00DCFF`. G HUB then calls `1BC0`
 function 2.
+
+### Color Wave and Ripple defaults (`8070` function 3)
+
+Effect inventory (function 2) maps Color Wave ID `04` to index `04`
+and Ripple ID `0b` to index `06`. G HUB sent and the G512 acknowledged
+these zone-0 requests when selecting each preset:
+
+| Preset | Payload before report padding |
+| --- | --- |
+| Color Wave | `00 04 00 00 00 00 00 00 88 01 64 13` |
+| Ripple | `00 06 5e 5e 5e 00 00 14 00 00 00 00` |
+
+Capture changes to individual controls before assigning meanings to the
+preset parameter bytes.
 
 ### Per-key lighting (`8080`)
 

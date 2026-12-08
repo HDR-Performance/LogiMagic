@@ -39,7 +39,7 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | K1 | Per-key Freestyle with brush/select, colour picker, quick groups, colours on device | UI; CAP 8080 | PASS: editor writes and reads back all 111 keys |
-| K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed, Cycle and Breathing work; sampled Breathing on hardware through 8070 fn12. Hardware Wave and Ripple parameters remain open |
+| K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; CAP 8070 | PARTIAL: Off, Fixed, Cycle and Breathing work. Color Wave and Ripple defaults use the captured G HUB requests; custom effect parameters remain open |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
 | K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
 | K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: F1 press and release format captured; host assignment implementation in progress |

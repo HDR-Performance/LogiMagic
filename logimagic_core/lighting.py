@@ -12,11 +12,13 @@ PER_KEY_LIGHTING = 0x8080
 PER_KEY_LIGHTING_V2 = 0x8081
 
 EFFECT_OFF, EFFECT_FIXED, EFFECT_CYCLE, EFFECT_BREATHING = 0x00, 0x01, 0x03, 0x0A
-# 8070 effect IDs seen in the devices' effect lists (function 2). Names marked
-# "?" match G HUB's effect list for the device by elimination but their
-# parameters are not decoded; see hidpp-protocol-notes.md.
-EFFECT_NAMES = {0x00: "off", 0x01: "fixed", 0x03: "cycle", 0x04: "color wave?", 0x05: "unknown",
-                0x0A: "breathing", 0x0B: "ripple?"}
+EFFECT_NAMES = {0x00: "off", 0x01: "fixed", 0x03: "cycle", 0x04: "color wave", 0x05: "unknown",
+                0x0A: "breathing", 0x0B: "ripple"}
+# Defaults observed on the G512. Custom settings need separate captures.
+G512_EFFECT_PRESETS = {
+    "wave": (0x04, bytes.fromhex("00 00 00 00 00 00 88 01 64 13")),
+    "ripple": (0x0B, bytes.fromhex("5e 5e 5e 00 00 14 00 00 00 00")),
+}
 ZONE_NAMES = {1: "primary", 2: "logo"}
 RAMP = 0x02  # G HUB sends this after the colour in every fixed effect
 
@@ -194,6 +196,17 @@ class Lighting:
         if not self.zone_feature:
             raise LightingError("reading the zone colour needs 8070")
         return bytes(self.dev.request(self.zone_feature, 12, bytes([zone]))[1:4])
+
+    def g512_preset(self, preset, zone="all"):
+        """Select a G512 hardware effect with its captured default parameters."""
+        if not self.zone_feature:
+            raise LightingError("this preset requires 8070 lighting")
+        effect_id, params = G512_EFFECT_PRESETS[preset]
+        chosen = self._select(zone)
+        if any(effect_id not in effects for _, _, effects in chosen):
+            raise LightingError(f"{preset} is unavailable in the selected zone")
+        for index, _name, effects in chosen:
+            self._set_effect(index, effects, effect_id, params)
 
     def keys(self, colors, base=None):
         """Set per-key colours. colors maps HID usage → RGB bytes."""

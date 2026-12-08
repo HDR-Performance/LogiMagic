@@ -40,4 +40,4 @@ Blocked on captures from G HUB (need the device passed to the VM):
 
 - G515 KEYCONTROL remaps: the `1B05` table entry format.
 - G515 Game Mode (`4523`).
-- G512 Color wave and Ripple hardware parameters.
+- G512 custom Color Wave and Ripple parameters. The hardware defaults are available.

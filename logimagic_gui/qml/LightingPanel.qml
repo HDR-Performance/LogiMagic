@@ -18,7 +18,7 @@ Column {
     property string direction: "right"
 
     function selectPreset(effect) {
-        if (ctx.effect !== effect && effect !== "fixed" && effect !== "off")
+        if (ctx.effect !== effect && (effect === "cycle" || effect === "breathing"))
             periodSlider.value = effect === "cycle" ? 8000 : 4000
         ctx.effect = effect
         applyPreset()
@@ -99,6 +99,16 @@ Column {
                 onClicked: panel.selectPreset("breathing")
             }
             Chip { label: "Off"; on: ctx.effect === "off"; onClicked: panel.selectPreset("off") }
+            Chip {
+                label: "Color wave"; on: ctx.effect === "wave"
+                visible: ctx.device === "g512" && panel.effectsForZone.includes(4)
+                onClicked: panel.selectPreset("wave")
+            }
+            Chip {
+                label: "Ripple"; on: ctx.effect === "ripple"
+                visible: ctx.device === "g512" && panel.effectsForZone.includes(11)
+                onClicked: panel.selectPreset("ripple")
+            }
         }
         ColorPicker {
             theme: Theme
@@ -127,6 +137,7 @@ Column {
         }
         GButton {
             label: backend.syncingLighting ? "Applying lighting…" : "Apply to all devices"
+            visible: ctx.effect !== "wave" && ctx.effect !== "ripple"
             enabled: backend.devices.filter(device => device.connected).length > 1
             onClicked: backend.syncLighting(ctx.effect, ctx.hex(ctx.paintColor),
                                              periodSlider.value, brightSlider.value)

@@ -725,6 +725,8 @@ class Service:
                                   int(params.get("period", 4000)), int(params.get("brightness", 100)), zone)
                 elif color == "onboard":
                     light.release_control()
+                elif name == "g512" and color in lighting.G512_EFFECT_PRESETS:
+                    light.g512_preset(color, zone)
                 else:
                     light.fixed(lighting.parse_color(color), zone)
             if client != "restore":

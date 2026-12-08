@@ -119,6 +119,7 @@ open.
     presets in the service. Animation frames pause on the G515's idle
     event. On the G512, they pause after 60 seconds without input when
     the service has read access to the keyboard's Linux input event node.
+    On G512, Presets also offers the hardware Color Wave and Ripple defaults.
     In Presets, **Apply to all devices** shares the selected preset and its
     options with all connected devices and saves them in the active profile.
   - **Game mode** (G512): click keys on the keyboard to disable them while

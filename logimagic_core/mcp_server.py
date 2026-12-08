@@ -25,7 +25,8 @@ TOOLS = [
      {"device": DEVICE}, ["device"]),
     ("set_color", "set_color",
      "Set a zone effect: color is RRGGBB (fixed), off, cycle (period ms, brightness %), breathing "
-     "(rgb RRGGBB, period ms, brightness %) or onboard (G515). The G502 and G512 run cycle and "
+     "(rgb RRGGBB, period ms, brightness %), wave/ripple (G512 defaults), or onboard (G515). "
+     "The G502 and G512 run cycle and "
      "breathing in hardware; on the G515 they run as software animations (see set_effect).",
      {"device": DEVICE, "color": {"type": "string"}, "zone": {"type": "string", "default": "all"},
       "rgb": {"type": "string", "description": "breathing colour, RRGGBB"},
