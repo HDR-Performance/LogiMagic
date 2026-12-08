@@ -58,6 +58,68 @@ LogiMagic can use this model for its own daemon and GUI split. An agent that
 speaks the same frames would also allow a captured G HUB session to be replayed
 against LogiMagic for comparison.
 
+## GUI
+
+Sources: `app-asar/` (React bundle `app.min.js`, `app.min.css`,
+`index.html`), `main.js`, the string table
+`depots/894860/core/data/strings/common/en-US.yaml` (6,005 lines), and a
+screenshot of the running app in the VM.
+
+- **Stack:** React with Redux Toolkit and redux-saga, Sass, and three.js for
+  3D device views. There is no URL router; screens are driven by Redux state.
+  `app.min.js` ships without a source map. `dpi-tester.min.js.map` contains
+  first-party source for the DPI tester.
+- **Window:** frameless with a custom title bar, black background, default
+  and minimum size 1024 × 768 (`main.js`, `BrowserWindow`). The plugin
+  marketplace window is limited to 1186 × 840.
+- **Top bar:** logo, then Devices · Games (Beta) · Community · Profiles on the
+  left. On the right are the active profile selector ("Desktop: Default"),
+  General Settings (gear) and account. The strings are under `NEW_NAVIGATION_*`.
+- **Empty state:** "Connect Your Logitech Gear" when no device is present.
+- **Device card states** (`HOME_DEVICE_*`): Connecting, Setting up, Loading
+  resources, Initializing, Initializing profile, Inactive, Disabled,
+  Firmware update available, Updating firmware, Driver blocked, Recover device.
+- **Device page panels:**
+  - *Sensitivity* (`ADVANCED_DPI_*`): curated and custom presets, search,
+    rename, duplicate, reset and share. A per-profile lock switches between
+    per-profile and persistent sensitivity, and a button saves the setting to
+    onboard memory. Sensor calibration (`SENSOR_TUNING_*`) copies
+    sensitivity from a source mouse to a destination mouse.
+  - *Assignments* (`DEVICE_ASSIGNMENTS_*`): Default and G-Shift toggle;
+    Commands, Keys, Macros and System tabs; Use default and Disable. Macro
+    playback options are toggle, momentary, one shot, loop on hold and
+    continuous loop.
+  - *LIGHTSYNC* (`DEVICE_LIGHTING_*`): power on/off, overall brightness and
+    per-zone effects. On mice the zones are Primary and Logo. Also active
+    dimming, interactivity lighting, and the choice between onboard and
+    G HUB-only effects.
+  - *Macro editor* (`MACRO_EDITOR_*`): no repeat, repeat while holding or
+    toggle. Steps can be recorded keystrokes, text and emoji, actions, launch
+    application, system commands and delays.
+  - *Device settings* (`DEVICE_SETTINGS_*`): battery, startup and shutdown
+    effect, and others that depend on the device.
+- **Design tokens** (`app.min.css`, `[data-theme=GHUB]`, `--dls-*`):
+
+  | Token | Value |
+  | --- | --- |
+  | background | `#000` |
+  | surface | `#212225` |
+  | outline | white at 10% (high: 30%) |
+  | on-surface text | white at 100% / 90% / 60% / 30% |
+  | primary | `#1196ff` |
+  | secondary | `#9e5dff` |
+  | error | `#f54155` |
+
+- **Fonts:** Brown Pro Bold and Regular, and Brown Logitech Pan. These are
+  licensed fonts. Use an open look-alike.
+- **Component library:** an internal "DLS" (`dls-button`, `dls-select`,
+  `dls-slider`, `dls-switch`, `dls-tabs`, `dls-dialog`, `dls-chip`, and so on).
+  LogiMagic needs equivalents.
+
+For LogiMagic, match the layout, navigation, panel set and workflows. Use our
+own icons, fonts, wording, branding and device art. Logitech's assets,
+string text and trade dress must not ship in this MIT repository.
+
 ## Device database
 
 `depots/894860/core/data/devices.json` and `receivers.json` list the shards
