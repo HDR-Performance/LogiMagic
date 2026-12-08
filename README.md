@@ -121,6 +121,10 @@ open.
     The G515's Game Mode isn't decoded yet.
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
+    On G515, set the inactivity dim and off thresholds in seconds. An
+    estimated battery runtime appears after readings at least 30 minutes
+    apart show a drop of at least two percentage points. Reopen the
+    device page to take a new reading.
 - **Profiles** (and the selector at the top right): Desktop plus
   profiles tied to applications. Each holds its own lighting, assignments
   and DPI. With automatic switching on, LogiMagic follows the focused

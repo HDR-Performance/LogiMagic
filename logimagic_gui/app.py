@@ -588,6 +588,10 @@ class Backend(QObject):
     def setDpiLevels(self, levels, default, shift):
         self._async("dpi", "set_dpi_levels", {"levels": [int(v) for v in levels], "default": default, "shift": shift})
 
+    @Slot(int, int)
+    def setInactivity(self, dim_after, off_after):
+        self._async("refresh", "set_inactivity", {"dim_after": dim_after, "off_after": off_after})
+
     @Slot(str, int)
     def setReportRate(self, device, hz):
         self._async("refresh", "set_report_rate", {"device": device, "hz": hz})
