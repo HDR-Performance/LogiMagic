@@ -7,6 +7,7 @@ Item {
     property var keys: []          // [{label, usage, x, y, w, h}] in key units
     property var colors: ({})      // usage (string) → "rrggbb"
     property var selected: ({})    // usage (string) → true
+    property bool interactive: true
     signal keyTouched(int usage, bool first)
 
     readonly property real unitsWide: keys.reduce((m, k) => Math.max(m, k.x + k.w), 1)
@@ -69,6 +70,7 @@ Item {
 
     MouseArea {
         anchors.fill: parent
+        enabled: board.interactive
         property int last: -1
         cursorShape: Qt.PointingHandCursor
         onPressed: (mouse) => {

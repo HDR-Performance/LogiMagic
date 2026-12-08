@@ -2,13 +2,45 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+// Home screen: one large card per device with a live preview and quick buttons.
 Item {
     id: page
     required property QtObject theme
 
-    Flow {
-        anchors.fill: parent
-        spacing: 20
+    readonly property int count: Math.max(1, backend.devices.length)
+    readonly property real cardWidth: Math.min(780, (width - (count - 1) * 24) / count)
+    readonly property real cardHeight: Math.min(640, height - 40)
+
+    component Quick: Rectangle {
+        id: quick
+        property string label
+        signal clicked
+        implicitWidth: quickText.implicitWidth + 30
+        implicitHeight: 36
+        radius: 18
+        color: quickArea.containsMouse && enabled ? page.theme.accent : page.theme.panelRaised
+        opacity: enabled ? 1 : 0.4
+        Text {
+            id: quickText
+            anchors.centerIn: parent
+            text: quick.label
+            color: quickArea.containsMouse && quick.enabled ? "#06121a" : page.theme.text
+            font.family: page.theme.font
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+        MouseArea {
+            id: quickArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: quick.clicked()
+        }
+    }
+
+    Row {
+        anchors.centerIn: parent
+        spacing: 24
 
         Repeater {
             model: backend.devices
@@ -16,14 +48,16 @@ Item {
                 id: card
                 required property var modelData
                 readonly property string deviceId: modelData.id
-                width: 340
-                height: 200
-                radius: page.theme.radius
-                color: openArea.containsMouse && modelData.connected ? page.theme.panelRaised : page.theme.panel
-                border.color: page.theme.line
+                readonly property bool isMouse: deviceId === "g502"
+                width: page.cardWidth
+                height: page.cardHeight
+                radius: 16
+                color: hover.containsMouse && modelData.connected ? page.theme.panelRaised : page.theme.panel
+                border.color: hover.containsMouse ? page.theme.accent : page.theme.line
+                opacity: modelData.connected ? 1 : 0.5
 
                 MouseArea {
-                    id: openArea
+                    id: hover
                     anchors.fill: parent
                     hoverEnabled: true
                     enabled: card.modelData.connected
@@ -31,66 +65,55 @@ Item {
                     onClicked: backend.openDevice(card.deviceId)
                 }
 
-                Column {
+                ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 22
-                    spacing: 14
+                    anchors.margins: 28
+                    spacing: 6
 
                     Text {
-                        text: modelData.name
+                        text: card.modelData.name
                         color: page.theme.text
                         font.family: page.theme.font
-                        font.pixelSize: 20
+                        font.pixelSize: 26
                         font.weight: Font.DemiBold
                     }
                     Text {
-                        text: modelData.connected ? "Connected" : "Not found"
-                        color: modelData.connected ? page.theme.good : page.theme.muted
+                        text: card.modelData.connected ? "Connected" : "Not connected"
+                        color: card.modelData.connected ? page.theme.good : page.theme.muted
                         font.family: page.theme.font
                         font.pixelSize: 13
                     }
-                    Text {
-                        text: "Quick colour · click the card to customize"
-                        color: page.theme.muted
-                        font.family: page.theme.font
-                        font.pixelSize: 12
-                        font.capitalization: Font.AllUppercase
-                        font.letterSpacing: 1
+
+                    // live preview in the device's saved colours
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        KeyboardView {
+                            anchors.fill: parent
+                            anchors.topMargin: 10
+                            anchors.bottomMargin: 10
+                            visible: !card.isMouse
+                            interactive: false
+                            theme: page.theme
+                            keys: backend.layoutFor(card.deviceId)
+                            colors: { backend.testInputLeft; return backend.previewColors(card.deviceId) }
+                        }
+                        MouseView {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            visible: card.isMouse
+                            theme: page.theme
+                            primary: { backend.testInputLeft; return backend.previewZone("g502", "primary") }
+                            logo: { backend.testInputLeft; return backend.previewZone("g502", "logo") }
+                        }
                     }
+
                     Row {
                         spacing: 10
                         enabled: card.modelData.connected
-                        opacity: enabled ? 1 : 0.35
-                        Repeater {
-                            model: ["ff3030", "ff9f1a", "3ecf5a", "4cc2ff", "9a5cff", "ffffff"]
-                            delegate: Rectangle {
-                                required property string modelData
-                                width: 28; height: 28; radius: 14
-                                color: "#" + modelData
-                                border.color: page.theme.line
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: backend.setColor(card.deviceId, modelData)
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: 44; height: 28; radius: 14
-                            color: page.theme.panelRaised
-                            Text {
-                                anchors.centerIn: parent
-                                text: "Off"
-                                color: page.theme.text
-                                font.family: page.theme.font
-                                font.pixelSize: 12
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: backend.setColor(card.deviceId, "off")
-                            }
-                        }
+                        Quick { label: "Lighting"; onClicked: backend.openDevice(card.deviceId) }
+                        Quick { label: "Assignments"; enabled: false }
+                        Quick { label: "Settings"; enabled: false }
                     }
                 }
             }

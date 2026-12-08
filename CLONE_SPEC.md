@@ -1,0 +1,70 @@
+# LogiMagic ↔ G HUB behaviour matrix
+
+The goal is functional parity with G HUB for the G502 HERO, G512 and G515
+LS TKL. It covers behaviour, not look: LogiMagic uses its own layout
+artwork, names and colours.
+
+Status per item:
+
+- **PASS:** built and checked against the device. The check is listed.
+- **PARTIAL:** some of the behaviour works. The gap is listed.
+- **TODO:** not built. The evidence needed is listed.
+
+Evidence key:
+
+- **DB:** G HUB device database, `core/data/devices/devices_0002.json`.
+  The G502 is `g502_hero`. The G512 reports USB ID `046d_c33c`, filed under
+  the G513 model.
+- **UI:** G HUB screens observed in `ghub-reverse-engineering.md`.
+- **CAP:** USB captures decoded in `hidpp-protocol-notes.md`.
+- **CFG:** the user's `settings.db` JSON.
+
+## G502 HERO
+
+| # | Behaviour | Evidence | Status |
+| --- | --- | --- | --- |
+| M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PARTIAL: Off, Fixed and Cycle work; Breathing params not captured |
+| M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting` | TODO |
+| M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | TODO |
+| M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | TODO (protocol known) |
+| M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PARTIAL: macros on G3–G11 via `bind` |
+| M6 | G-Shift layer (`LAYER_G`) | DB `supportedLayers` | TODO |
+| M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: macros only |
+| M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | TODO (protocol known) |
+| M9 | Macros: No Repeat, Repeat While Holding, Toggle, Sequence (press/hold/release), standard or recorded delays | CFG; UI | PASS: engine replays G HUB timings (`macro test`) |
+| M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | TODO |
+
+## G512 (046d:c33c)
+
+| # | Behaviour | Evidence | Status |
+| --- | --- | --- | --- |
+| K1 | Per-key Freestyle with brush/select, colour picker, quick groups, colours on device | UI; CAP 8080 | PASS: editor writes and reads back all 111 keys |
+| K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed and Cycle work; Wave, Breathing and Ripple params not captured |
+| K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
+| K4 | FN key inversion | DB `fnInversion`; UI settings | TODO |
+| K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | TODO: needs the divert event format |
+| K6 | Game Mode: disabled-key set | UI; CAP 4522 | TODO (protocol known) |
+| K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
+| K8 | Animations tab (software effects) | UI | TODO |
+
+## G515 LS TKL (LIGHTSPEED)
+
+| # | Behaviour | Evidence | Status |
+| --- | --- | --- | --- |
+| T1 | Per-key Freestyle | UI; CAP 8081 | PASS: writes ranges, including modifiers at 0x68–0x6F |
+| T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list | PARTIAL: Fixed and Off work (by painting keys) |
+| T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: entry format not decoded |
+| T4 | Game Mode | UI | TODO: 4523 not captured |
+| T5 | Battery level and estimated hours | UI | TODO |
+| T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | TODO (protocol known) |
+| T7 | Startup effect, PC-state lighting | UI | TODO |
+
+## Application
+
+| # | Behaviour | Evidence | Status |
+| --- | --- | --- | --- |
+| A1 | Profiles: Desktop default plus per-game/app profiles | UI profile selector; CFG | TODO |
+| A2 | Auto-switch profile on the active application | UI | TODO |
+| A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | TODO |
+| A4 | Import G HUB macros | CFG | PASS: `macro import` |
+| A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |

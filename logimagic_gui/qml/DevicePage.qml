@@ -321,37 +321,13 @@ Item {
             }
 
             // G502: a drawing of the two lit zones
-            Item {
+            MouseView {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: !page.perKey
-                Rectangle {
-                    id: mouseBody
-                    anchors.centerIn: parent
-                    width: 190; height: 300; radius: 95
-                    color: "#1a1c22"
-                    border.color: page.theme.line
-                    Rectangle {   // Primary: the light strip along the side
-                        x: parent.width - 26; y: 110
-                        width: 8; height: 110; radius: 4
-                        color: backend.zoneColor("primary")
-                    }
-                    Rectangle {   // Logo
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 200
-                        width: 42; height: 42; radius: 21
-                        color: "transparent"
-                        border.width: 4
-                        border.color: backend.zoneColor("logo")
-                    }
-                    Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: 60
-                        text: "G502"
-                        color: page.theme.muted
-                        font.pixelSize: 14
-                    }
-                }
+                theme: page.theme
+                primary: backend.zoneColor("primary")
+                logo: backend.zoneColor("logo")
             }
 
             Flow {

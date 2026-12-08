@@ -337,12 +337,16 @@ class Service:
         self.log.add("lighting", device=name, color=f"{len(frame)} keys", zone="keys", source=client)
         return {"ok": True}
 
+    def lighting_state(self, params, client):
+        return self.lighting_state
+
     METHODS = {
         "status": status, "devices": devices, "allow_input": allow_input,
         "list_macros": list_macros, "run_macro": run_macro, "send_click": send_click,
         "type_text": type_text, "start_bindings": start_bindings, "stop_bindings": stop_bindings,
         "events": events, "report_test_event": report_test_event, "clear_testpad": clear_testpad,
         "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
+        "lighting_state": lighting_state,
     }
 
     def call(self, method, params, client):

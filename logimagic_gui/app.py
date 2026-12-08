@@ -77,6 +77,7 @@ class Backend(QObject):
         self._lock = threading.Lock()
         self._light = {"device": "", "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
         self._light_status = ""
+        self._saved_lighting = {}
         self._frame_lock = threading.Lock()
         self._frame_dirty = threading.Event()
         self._lightingLoaded.connect(self._on_lighting_loaded)
@@ -131,6 +132,7 @@ class Backend(QObject):
         status = self.call("status")
         if status is not None:
             self._status = status
+            self._saved_lighting = self.call("lighting_state") or {}
         self.changed.emit()
 
     @Slot()
@@ -325,6 +327,27 @@ class Backend(QObject):
     def quickGroups(self):
         return [{"name": name, "usages": usages} for name, usages in layouts.GROUPS.items()]
 
+    @Slot(str, result="QVariantList")
+    def layoutFor(self, device):
+        return layouts.layout(device) if device in layouts.LAYOUTS else []
+
+    @Slot(str, result="QVariantMap")
+    def previewColors(self, device):
+        """Key colours for a home-screen preview, from the saved lighting."""
+        state = self._saved_lighting.get(device, {})
+        if state.get("frame"):
+            return state["frame"]
+        color = (state.get("zones", {}).get("all") or {}).get("color", "")
+        if len(color) == 6:
+            return {str(k["usage"]): color for k in self.layoutFor(device)}
+        return {}
+
+    @Slot(str, str, result=str)
+    def previewZone(self, device, zone):
+        zones = self._saved_lighting.get(device, {}).get("zones", {})
+        color = (zones.get(zone) or zones.get("all") or {}).get("color", "")
+        return "#" + color if len(color) == 6 else ("#9a5cff" if color == "cycle" else "#30333b")
+
     @Slot(str, result=str)
     def zoneColor(self, zone):
         zones = self._light.get("state", {}).get("zones", {})
@@ -461,6 +484,10 @@ def main(screenshot=None):
         window = engine.rootObjects()[0]
         if os.environ.get("LOGIMAGIC_TAB"):
             window.setProperty("currentTab", int(os.environ["LOGIMAGIC_TAB"]))
+        if os.environ.get("LOGIMAGIC_SIZE"):
+            w, h = map(int, os.environ["LOGIMAGIC_SIZE"].split("x"))
+            window.setProperty("width", w)
+            window.setProperty("height", h)
         if os.environ.get("LOGIMAGIC_DEVICE"):
             backend.openDevice(os.environ["LOGIMAGIC_DEVICE"])
 
