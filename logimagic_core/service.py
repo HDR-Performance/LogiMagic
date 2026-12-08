@@ -15,6 +15,7 @@ only a non-MCP client (the GUI or the CLI) can do. It switches itself off.
 import collections
 import json
 import os
+import signal
 import socket
 import socketserver
 import threading
@@ -307,6 +308,10 @@ def serve(allow_input_s=0):
     finally:
         os.umask(old_umask)
     server.service = Service(allow_input_s)
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, stop)
     print(f"logimagic service listening on {path}", flush=True)
     try:
         server.serve_forever()
