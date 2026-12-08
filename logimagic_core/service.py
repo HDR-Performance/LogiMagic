@@ -21,8 +21,8 @@ import socketserver
 import threading
 import time
 
-from . import buttons, device_settings, hidpp, layouts, lighting, macros
-from .uinput import EV_REL, REL_HWHEEL, VirtualInput
+from . import buttons, commands, device_settings, hidpp, layouts, lighting, macros
+from .uinput import KEY_CODES, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
@@ -44,8 +44,22 @@ SYSTEM_ACTIONS = {
     "middle_click": "Middle click", "back": "Back", "forward": "Forward",
     "scroll_left": "Scroll left", "scroll_right": "Scroll right",
     "dpi_up": "DPI up", "dpi_down": "DPI down", "dpi_cycle": "DPI cycle",
-    "dpi_shift": "DPI shift", "dpi_default": "DPI default",
+    "dpi_shift": "DPI shift", "dpi_default": "DPI default", "g_shift": "G-Shift",
 }
+# The System tab, grouped as in G HUB. Media, audio and editing entries are
+# commands from commands.py.
+SYSTEM_GROUPS = [
+    {"name": "Mouse", "items": [{"system": a} for a in (
+        "primary_click", "secondary_click", "middle_click", "back", "forward", "scroll_left", "scroll_right")]},
+    {"name": "DPI", "items": [{"system": a} for a in ("dpi_up", "dpi_down", "dpi_cycle", "dpi_shift", "dpi_default")]},
+    {"name": "G-Shift", "items": [{"system": "g_shift"}]},
+    {"name": "Media", "items": [{"command": c} for c in ("play_pause", "next_track", "previous_track", "stop")]},
+    {"name": "Audio", "items": [{"command": c} for c in ("volume_up", "volume_down", "mute", "mic_mute")]},
+    {"name": "Editing", "items": [{"command": c} for c in ("copy", "cut", "paste", "undo", "redo")]},
+    {"name": "Other", "items": [{"system": "none"}]},
+]
+LAYERS = {"base": "g502", "gshift": "g502_gshift"}   # layer → bindings.json section
+MAX_KEYS = 6
 DEFAULT_SETTINGS = {
     "mcp": {"enabled": True},
     "g502": {"dpi_levels": [1200, 1600, 2000], "dpi_default": 0, "dpi_shift": 2500,  # as in G HUB here
@@ -61,6 +75,8 @@ KEY_NAMES = {
     **{code: char.upper() for char, (code, shift) in macros.TEXT_KEYS.items()
        if not shift and (char.isalnum())},
 }
+for _code, _label in commands.KEY_LABELS.items():
+    KEY_NAMES.setdefault(_code, _label.upper().replace(" ", "").replace("/", ""))
 
 
 def socket_path():
@@ -106,6 +122,13 @@ class LoggedOutput:
             self.device.emit(code, value)
         self.log.add("output", code=code, key=KEY_NAMES.get(code, str(code)), down=bool(value))
 
+    def emit_rel(self, code, value, name=""):
+        with self.lock:
+            if self.device is None:
+                self.device = VirtualInput()
+            self.device.emit_rel(code, value)
+        self.log.add("output", code=code, key=name or str(code), down=True)
+
     def close(self):
         with self.lock:
             if self.device:
@@ -118,10 +141,15 @@ class Service:
         self.log = EventLog()
         self.output = LoggedOutput(self.log)
         self.allow_input_until = time.monotonic() + allow_input_s if allow_input_s else 0
-        self.players = {}
+        self.players = {}           # (layer, button number) → macro Player
+        self.layers = {}            # layer → assignments, fixed while bindings run
+        self.gshift_held = set()    # buttons holding G-Shift down
+        self.pressed_with = {}      # button number → the assignment its press used
+        self.held_codes = collections.Counter()
         self.button_thread = None
         self.button_stop = threading.Event()
         self.lock = threading.Lock()
+        self.assign_lock = threading.Lock()
         self.light_locks = {name: threading.Lock() for name in DEVICES}
         self.lighting_state = self._load_lighting()
         self.keeper_stop = threading.Event()
@@ -313,39 +341,64 @@ class Service:
         except FileNotFoundError:
             return {}
 
-    def _bindings(self):
+    def _bindings(self, layer="base"):
+        """One layer's saved assignments from bindings.json. Each value is a macro
+        name, {"system": id}, {"command": id} or {"keys": [codes]}."""
         try:
             with open(os.path.join(config_dir(), "bindings.json")) as f:
-                return json.load(f).get("g502", {})
-        except FileNotFoundError:
+                return json.load(f).get(LAYERS[layer], {})
+        except (FileNotFoundError, ValueError):
             return {}
 
-    def _save_bindings(self, bindings):
+    def _save_bindings(self, bindings, layer="base"):
         path = os.path.join(config_dir(), "bindings.json")
         try:
             with open(path) as f:
                 data = json.load(f)
         except (FileNotFoundError, ValueError):
             data = {}
-        data["g502"] = bindings
+        if bindings or layer == "base":
+            data[LAYERS[layer]] = bindings
+        else:
+            data.pop(LAYERS[layer], None)   # keep older files unchanged until G-Shift is used
         os.makedirs(config_dir(), exist_ok=True)
         with open(path + ".tmp", "w") as f:
             json.dump(data, f, indent=1)
         os.replace(path + ".tmp", path)
 
-    def assignments(self):
-        """Every G502 button with what it does now: a macro, a system action or its default."""
-        bound = self._bindings()
+    @staticmethod
+    def describe(value):
+        """An assignment value with its label: {"command": "copy", "label": "Copy", ...}."""
+        if isinstance(value, str):
+            return {"macro": value, "label": value}
+        if "command" in value:
+            command = commands.COMMANDS.get(value["command"], {})
+            return {"command": value["command"], "label": command.get("name", value["command"]),
+                    "shortcut": command.get("shortcut", "")}
+        if "keys" in value:
+            keys = [int(k) for k in value["keys"]]
+            return {"keys": keys, "label": commands.keys_label(keys)}
+        return {"system": value.get("system"), "label": SYSTEM_ACTIONS.get(value.get("system"), "?")}
+
+    def assignments(self, layer="base"):
+        """Every G502 button with what it does now on a layer. On the base layer an
+        unassigned button has its default; on G-Shift it does nothing ("unassigned"),
+        and a button that holds G-Shift keeps it ("locked"). Native clicks still reach the OS."""
+        bound = self._bindings(layer)
+        base = self._bindings("base") if layer == "gshift" else bound
         result = {}
         for button, default in G502_DEFAULTS.items():
             value = bound.get(button)
-            if isinstance(value, str):
-                result[button] = {"macro": value, "label": value, "custom": True}
-            elif isinstance(value, dict):
-                result[button] = {**value, "label": SYSTEM_ACTIONS.get(value.get("system"), "?"), "custom": True}
+            if layer == "gshift" and base.get(button) == {"system": "g_shift"}:
+                entry = {"system": "g_shift", "label": "G-Shift", "custom": False, "locked": True}
+            elif isinstance(value, (str, dict)):
+                entry = {**self.describe(value), "custom": True}
+            elif layer == "gshift":
+                entry = {"system": "none", "label": "Not assigned", "custom": False, "unassigned": True}
             else:
-                result[button] = {**default, "label": SYSTEM_ACTIONS[default["system"]], "custom": False}
-            result[button]["native"] = button in NATIVE_BUTTONS
+                entry = {**default, "label": SYSTEM_ACTIONS[default["system"]], "custom": False}
+            entry["native"] = button in NATIVE_BUTTONS
+            result[button] = entry
         return result
 
     def _require_input(self):
@@ -359,6 +412,7 @@ class Service:
             "devices": self.devices(params, client),
             "bindings": self._bindings(),
             "assignments": self.assignments(),
+            "gshift_assignments": self.assignments("gshift"),
             "bindings_running": bool(self.button_thread and self.button_thread.is_alive()),
             "test_input_allowed": left > 0,
             "test_input_seconds_left": round(left),
@@ -425,11 +479,7 @@ class Service:
         with self.lock:
             if self.button_thread and self.button_thread.is_alive():
                 return {"running": True}
-            library = self._macros()
-            self.players = {}
-            for button, value in self._bindings().items():
-                if isinstance(value, str) and value in library:
-                    self.players[int(button[1:])] = macros.Player(library[value], self.output)
+            self._prepare_layers()
             self.button_stop.clear()
             self.button_thread = threading.Thread(target=self._button_loop, daemon=True)
             self.button_thread.start()
@@ -447,23 +497,82 @@ class Service:
                 pass
         return {"running": False}
 
+    def _prepare_layers(self):
+        """Read both layers and make a macro player for each macro assignment."""
+        library = self._macros()
+        self.players, self.gshift_held, self.pressed_with = {}, set(), {}
+        self.layers = {layer: self.assignments(layer) for layer in LAYERS}
+        for layer, assigned in self.layers.items():
+            for button, entry in assigned.items():
+                if entry.get("macro") in library:
+                    self.players[(layer, int(button[1:]))] = macros.Player(library[entry["macro"]], self.output)
+
+    def _handle_button(self, button, pressed):
+        """Run what a G502 button is assigned to, on press or release.
+
+        The layer is chosen when the button goes down (G-Shift held or not), and
+        its release goes to the same assignment even if G-Shift was let go first.
+        """
+        name = f"G{button}"
+        if pressed:
+            if button in self.pressed_with:
+                return
+            layer = "gshift" if self.gshift_held else "base"
+            entry = self.layers.get(layer, {}).get(name, {})
+            self.pressed_with[button] = (layer, entry)
+        else:
+            assignment = self.pressed_with.pop(button, None)
+            if assignment is None:
+                return
+            layer, entry = assignment
+        player = self.players.get((layer, button))
+        if player:
+            (player.press if pressed else player.release)()
+            return
+        if entry.get("system") == "g_shift":
+            (self.gshift_held.add if pressed else self.gshift_held.discard)(button)
+            return
+        if entry.get("unassigned") or entry.get("locked"):
+            return
+        keys = entry.get("keys")
+        if keys is None and "command" in entry:
+            keys = commands.COMMANDS.get(entry["command"], {}).get("keys")
+        if keys:
+            # Held like a keyboard: modifiers then the key on press, reversed on release.
+            for code in (keys if pressed else reversed(keys)):
+                self._emit_assignment_key(code, pressed)
+            return
+        action = entry.get("system")
+        # G1-G5 click natively; only act when they were reassigned.
+        if action and (entry.get("custom") or not entry.get("native")):
+            self._system_action(action, pressed)
+
+    def _emit_assignment_key(self, code, pressed):
+        """Hold a shared modifier or button until its last assignment releases it."""
+        holders = self.held_codes[code]
+        if pressed:
+            if holders == 0:
+                self.output.emit(code, 1)
+            self.held_codes[code] += 1
+        elif holders > 1:
+            self.held_codes[code] -= 1
+        elif holders == 1:
+            self.output.emit(code, 0)
+            del self.held_codes[code]
+
     def _system_action(self, action, pressed):
         """Perform a G HUB "System" assignment for a button press or release."""
         clicks = {"primary_click": 0x110, "secondary_click": 0x111, "middle_click": 0x112,
                   "back": 0x113, "forward": 0x114}
         if action in clicks:
-            self.output.emit(clicks[action], 1 if pressed else 0)
+            self._emit_assignment_key(clicks[action], pressed)
         elif action == "dpi_shift":
             self.dpi_shifted = pressed  # held: shift DPI; released: back to the level
             self._apply_dpi()
         elif not pressed:
             return
         elif action in ("scroll_left", "scroll_right"):
-            with self.output.lock:
-                if self.output.device is None:
-                    self.output.device = VirtualInput()
-                self.output.device.emit(REL_HWHEEL, 1 if action == "scroll_right" else -1, EV_REL)
-            self.log.add("output", code=REL_HWHEEL, key=action.upper(), down=True)
+            self.output.emit_rel(REL_HWHEEL, 1 if action == "scroll_right" else -1, action.upper())
         elif action in ("dpi_up", "dpi_down", "dpi_cycle", "dpi_default"):
             count = len(self.settings["g502"]["dpi_levels"])
             if action == "dpi_up":
@@ -478,7 +587,6 @@ class Service:
 
     def _button_loop(self):
         product, index = DEVICES["g502"]
-        assigned = self.assignments()
         try:
             with hidpp.Device(hidpp.find_hidpp_node(product=product)[0], index) as dev, \
                     buttons.ButtonSpy(dev) as spy:
@@ -487,23 +595,34 @@ class Service:
                     for button, pressed in spy.changes():
                         name = f"G{button}"
                         self.log.add("button", device="g502", button=name, down=pressed)
-                        player = self.players.get(button)
-                        if player:
-                            (player.press if pressed else player.release)()
-                            continue
-                        action = assigned.get(name, {}).get("system")
-                        # G1-G5 click natively; only act when they were reassigned.
-                        if action and (assigned[name]["custom"] or not assigned[name]["native"]):
-                            try:
-                                self._system_action(action, pressed)
-                            except Exception as error:
-                                self.log.add("error", where=f"{name} {action}", message=str(error))
+                        try:
+                            self._handle_button(button, pressed)
+                        except Exception as error:
+                            self.log.add("error", where=name, message=str(error))
         except Exception as error:  # report and stop rather than crash the service
             self.log.add("error", where="bindings", message=str(error))
         finally:
             for player in self.players.values():
                 player.stop()
+            self._release_held()
             self.log.add("bindings", running=False)
+
+    def _release_held(self):
+        """Let go of keys still held by buttons that were down when bindings stopped."""
+        for button, (layer, _) in list(self.pressed_with.items()):
+            if (layer, button) not in self.players:
+                try:
+                    self._handle_button(button, False)
+                except Exception as error:
+                    self.log.add("error", where=f"release G{button}", message=str(error))
+        self.pressed_with.clear()
+        self.gshift_held.clear()
+        for code in reversed(self.held_codes):
+            try:
+                self.output.emit(code, 0)
+            except Exception as error:
+                self.log.add("error", where="release bindings", message=str(error))
+        self.held_codes.clear()
 
     def events(self, params, client):
         kinds = params.get("types")
@@ -667,35 +786,77 @@ class Service:
         return {"onboard": on}
 
     def get_assignments(self, params, client):
-        return {"buttons": self.assignments(), "actions": SYSTEM_ACTIONS,
-                "macros": sorted(self._macros())}
+        """Both layers, and the library: commands, system actions, keys and macros."""
+        return {"buttons": self.assignments(), "gshift": self.assignments("gshift"),
+                "actions": SYSTEM_ACTIONS, "system_groups": SYSTEM_GROUPS,
+                "commands": commands.COMMANDS, "command_groups": commands.COMMAND_GROUPS,
+                "key_names": {str(k): v for k, v in commands.KEY_LABELS.items()},
+                "keyboard": commands.keyboard(), "macros": sorted(self._macros())}
 
     def assign(self, params, client):
-        """{"button": "G8", "macro": "Kettle"} or {"button": "G9", "system": "dpi_up"}
-        or {"button": "G8", "default": true}."""
-        button = params["button"].upper()
+        """Assign a G502 button on a layer ("base", the default, or "gshift"):
+        {"button": "G8", "macro": "Kettle"}, {"button": "G9", "system": "dpi_up"},
+        {"button": "G4", "command": "copy"}, {"button": "G5", "keys": [29, 20]}
+        (Linux key codes, modifiers first) or {"button": "G8", "default": true}."""
+        with self.assign_lock:
+            return self._assign(params, client)
+
+    def _assign(self, params, client):
+        button = str(params["button"]).upper()
+        layer = params.get("layer", "base")
+        if layer not in LAYERS:
+            raise ValueError("layer is base or gshift")
         if button not in G502_DEFAULTS:
             raise KeyError("buttons are G1 to G11")
-        bindings = self._bindings()
+        bindings = self._bindings(layer)
+        base = self._bindings("base")
+        if layer == "gshift" and base.get(button) == {"system": "g_shift"} and not params.get("default"):
+            raise ValueError(f"{button} holds G-Shift; change it on the Default layer first")
         if params.get("default"):
             bindings.pop(button, None)
+            value = None
         elif "macro" in params:
             if params["macro"] not in self._macros():
                 raise KeyError(f"no macro named {params['macro']!r}")
-            if button in ("G1", "G2"):
-                raise ValueError("G1 and G2 stay as primary and secondary click")
-            bindings[button] = params["macro"]
+            value = params["macro"]
+        elif "command" in params:
+            if params["command"] not in commands.COMMANDS:
+                raise KeyError(f"unknown command {params['command']!r}; see get_assignments")
+            value = {"command": params["command"]}
+        elif "keys" in params:
+            keys = params["keys"]
+            if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_KEYS:
+                raise ValueError(f"keys is a list of 1 to {MAX_KEYS} Linux key codes")
+            if any(type(k) is not int or k not in KEY_CODES for k in keys) or len(set(keys)) != len(keys):
+                raise ValueError("keys must be different Linux key codes from 1 to 255")
+            value = {"keys": keys}
         elif params.get("system") in SYSTEM_ACTIONS:
-            bindings[button] = {"system": params["system"]}
+            value = {"system": params["system"]}
+            if params["system"] == "g_shift" and layer == "gshift":
+                raise ValueError("G-Shift can only be assigned on the Default layer")
         else:
-            raise ValueError("give macro, system or default")
-        self._save_bindings(bindings)
+            raise ValueError("give macro, command, keys, system or default")
+        if value is not None:
+            if button in ("G1", "G2") and not (isinstance(value, dict) and "system" in value
+                                               and value["system"] != "g_shift"):
+                raise ValueError("G1 and G2 keep their native clicks and accept additional System assignments")
+            bindings[button] = value
+        if layer == "base" and value == {"system": "g_shift"}:
+            # One G-Shift button, as in G HUB: its old place is disabled.
+            for other, old in list(bindings.items()):
+                if other != button and old == {"system": "g_shift"}:
+                    bindings[other] = {"system": "none"}
+        self._save_bindings(bindings, layer)
+        if layer == "base" and value == {"system": "g_shift"}:
+            shifted = self._bindings("gshift")
+            if shifted.pop(button, None) is not None:
+                self._save_bindings(shifted, "gshift")
         self.log.add("bindings", running=bool(self.button_thread and self.button_thread.is_alive()),
-                     button=button, source=client)
+                     button=button, layer=layer, source=client)
         if self.button_thread and self.button_thread.is_alive():
             self.stop_bindings({}, client)
             self.start_bindings({}, client)
-        return self.assignments()[button]
+        return self.assignments(layer)[button]
 
     def lighting_state(self, params, client):
         return self.lighting_state

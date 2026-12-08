@@ -16,7 +16,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
        (No repeat, Repeat while holding, Toggle, Sequence), record keystrokes,
        text, delays, mouse clicks, standard or recorded delays; edit, delete.
        MCP tools to create and delete macros.
-5. [ ] G502 assignment library like G HUB's: Commands (copy, paste and
+5. [x] G502 assignment library like G HUB's: Commands (copy, paste and
        others), Keys (any key with modifiers), System (media, volume, OS),
        and the G-Shift layer.
 6. [ ] G515 device settings: inactivity lighting (dim after, off after),

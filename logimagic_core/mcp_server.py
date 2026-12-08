@@ -35,12 +35,22 @@ TOOLS = [
       "frame": {"type": "object", "additionalProperties": {"type": "string"}}}, ["device", "frame"]),
     # mouse
     ("get_assignments", "get_assignments",
-     "What each G502 button (G1-G11) does, the available system actions, and the macro names.", {}, []),
+     "What each G502 button (G1-G11) does on the Default layer (buttons) and the G-Shift layer "
+     "(gshift), plus the library: commands (id, name, group, keys), system actions and their groups, "
+     "Linux key code names for keys, and macro names.", {}, []),
     ("assign", "assign",
-     "Assign a G502 button: give macro (a macro name), system (an action from get_assignments) "
-     "or default=true.",
-     {"button": {"type": "string"}, "macro": {"type": "string"}, "system": {"type": "string"},
-      "default": {"type": "boolean"}}, ["button"]),
+     "Assign a G502 button on a layer. Give one of: macro (a macro name), command (a command id "
+     "such as copy, paste, play_pause or volume_up), keys (Linux key codes held while the button "
+     "is held, modifiers first, e.g. [29, 46] = Ctrl+C), system (an action id such as dpi_up or "
+     "g_shift) or default=true. layer is base (Default) or gshift: G-Shift assignments apply while "
+     "the button assigned g_shift is held. Unassigned G6–G11 do nothing on G-Shift. G1–G5 "
+     "keep their native clicks, and G1–G2 accept additional system actions.",
+     {"button": {"type": "string", "enum": [f"G{i}" for i in range(1, 12)]},
+      "layer": {"type": "string", "enum": ["base", "gshift"], "default": "base"},
+      "macro": {"type": "string"}, "command": {"type": "string"},
+      "keys": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 255},
+               "minItems": 1, "maxItems": 6},
+      "system": {"type": "string"}, "default": {"type": "boolean"}}, ["button"]),
     ("set_dpi_levels", "set_dpi_levels",
      "G502 sensitivity: 1-5 DPI levels (100-25600), the default level index, and the DPI-shift value.",
      {"levels": {"type": "array", "items": {"type": "integer"}}, "default": {"type": "integer"},

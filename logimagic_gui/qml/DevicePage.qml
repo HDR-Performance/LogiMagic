@@ -26,6 +26,8 @@ Item {
     property string effect: "fixed"
     property string button: ""          // selected G502 button
     property int mouseView: 1
+    property string assignLayer: "base"       // assignments layer: "base" (Default) or "gshift"
+    property int assignTab: 0           // Commands, Keys, Macros, System
 
     function hex(c) { return c.toString().slice(1, 7) }
     function selectedList() { return Object.keys(selected).map(Number) }
@@ -37,6 +39,7 @@ Item {
     function open(name) {
         section = name || (isMouse ? "sensitivity" : "lighting")
         button = ""
+        assignLayer = "base"
         selected = ({})
         lightTab = 0
     }
@@ -183,7 +186,8 @@ Item {
                     visible: page.isMouse && page.section !== "settings"
                     view: page.mouseView
                     callouts: page.section === "assignments"
-                    assignments: backend.assignments
+                    assignments: page.assignLayer === "gshift" ? backend.gshiftAssignments : backend.assignments
+                    shiftLayer: page.assignLayer === "gshift"
                     selected: page.button
                     primary: backend.zoneColor("primary")
                     logo: backend.zoneColor("logo")
@@ -214,6 +218,16 @@ Item {
                     visible: page.isMouse && page.section === "assignments"
                     Chip { label: "View 1"; on: page.mouseView === 1; onClicked: page.mouseView = 1 }
                     Chip { label: "View 2"; on: page.mouseView === 2; onClicked: page.mouseView = 2 }
+                    Rectangle { width: 1; height: 24; color: Theme.lineHigh; anchors.verticalCenter: parent.verticalCenter }
+                    Item { width: 8; height: 1 }
+                    // Default / G-Shift layer switch; red while editing G-Shift, as in G HUB
+                    Chip { label: "Default"; on: page.assignLayer === "base"; onClicked: page.assignLayer = "base" }
+                    Chip {
+                        label: "G-Shift"
+                        on: page.assignLayer === "gshift"
+                        onColor: Theme.bad
+                        onClicked: page.assignLayer = "gshift"
+                    }
                 }
                 Row {
                     Layout.alignment: Qt.AlignHCenter

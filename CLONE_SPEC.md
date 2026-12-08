@@ -28,8 +28,8 @@ Evidence key:
 | M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | PASS: 2201 read and set on the mouse; levels saved and restored; G7/G9/G6 step and shift |
 | M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | PASS: list and current rate read; set from Sensitivity |
 | M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PASS: Assignments page with callouts (View 1 and 2); runs at service start |
-| M6 | G-Shift layer (`LAYER_G`) | DB `supportedLayers` | TODO |
-| M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: Macros and System (mouse, scroll, DPI); Commands, Keys and Actions to do |
+| M6 | G-Shift layer (`LAYER_G`) | DB `supportedLayers` | PARTIAL: held layer with separate assignments, tested with simulated button events. Native G1–G5 clicks still reach the OS |
+| M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: Commands, Keys, Macros and System (mouse, DPI, media, audio, OS) implemented and checked with simulated events. App integrations and native-click suppression remain open |
 | M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | PARTIAL: switch in device settings; mode read verified, switching not tried on the device |
 | M9 | Macros: No Repeat, Repeat While Holding, Toggle, Sequence (press/hold/release), standard or recorded delays | CFG; UI | PASS: engine replays G HUB timings (`macro test`) |
 | M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | TODO |

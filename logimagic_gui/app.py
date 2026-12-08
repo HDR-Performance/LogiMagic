@@ -96,6 +96,7 @@ class Backend(QObject):
         self._done.connect(self._on_done)
         self._info = {}
         self._assign = {"buttons": {}, "actions": {}}
+        self._assign_error = ""
         self._settings = {}
         self._clients = []
         self._mcp_test = ""
@@ -476,6 +477,11 @@ class Backend(QObject):
     @Slot(str, "QVariant")
     def _on_done(self, tag, result):
         error = result.get("error") if isinstance(result, dict) else None
+        if tag in ("assigned", "assign"):
+            self._assign_error = error or ""
+            if error:
+                self.assignChanged.emit()
+                return
         if error:
             self._light_status = error
             self.lightingChanged.emit()
@@ -509,14 +515,51 @@ class Backend(QObject):
         return self._assign.get("buttons", {})
 
     @Property("QVariantMap", notify=assignChanged)
+    def gshiftAssignments(self):
+        return self._assign.get("gshift", {})
+
+    @Property("QVariantMap", notify=assignChanged)
     def systemActions(self):
         return self._assign.get("actions", {})
 
+    @Property("QVariantList", notify=assignChanged)
+    def systemGroups(self):
+        return self._assign.get("system_groups", [])
+
+    @Property("QVariantMap", notify=assignChanged)
+    def commands(self):
+        return self._assign.get("commands", {})
+
+    @Property("QVariantList", notify=assignChanged)
+    def commandGroups(self):
+        return self._assign.get("command_groups", [])
+
+    @Property("QVariantMap", notify=assignChanged)
+    def keyNames(self):
+        return self._assign.get("key_names", {})
+
+    @Property("QVariantList", notify=assignChanged)
+    def keyPicker(self):
+        return self._assign.get("keyboard", [])
+
     @Slot(str, str, str)
     def assign(self, button, kind, value):
-        params = {"button": button}
+        self.assignOn("base", button, kind, value)
+
+    @Slot(str, str, str, str)
+    def assignOn(self, layer, button, kind, value):
+        """kind: default, macro, command or system."""
+        params = {"button": button, "layer": layer}
         params.update({"default": True} if kind == "default" else {kind: value})
         self._async("assigned", "assign", params)
+
+    @Slot(str, str, "QVariantList")
+    def assignKeys(self, layer, button, codes):
+        self._async("assigned", "assign", {"button": button, "layer": layer, "keys": [int(c) for c in codes]})
+
+    @Property(str, notify=assignChanged)
+    def assignError(self):
+        return self._assign_error
 
     @Slot("QVariantList", int, int)
     def setDpiLevels(self, levels, default, shift):
@@ -704,6 +747,13 @@ def main(screenshot=None):
             window.setProperty("page", os.environ["LOGIMAGIC_PAGE"])
         if os.environ.get("LOGIMAGIC_VIEW"):
             QTimer.singleShot(1500, lambda: window.findChild(QObject, "devicePage").setProperty("mouseView", int(os.environ["LOGIMAGIC_VIEW"])))
+        if os.environ.get("LOGIMAGIC_PAGE_PROPS"):   # e.g. button=G4,layer=gshift,assignTab=1
+            def page_props():
+                page = window.findChild(QObject, "devicePage")
+                for pair in os.environ["LOGIMAGIC_PAGE_PROPS"].split(","):
+                    key, value = pair.split("=", 1)
+                    page.setProperty(key, int(value) if value.isdigit() else value)
+            QTimer.singleShot(1500, page_props)
         if os.environ.get("LOGIMAGIC_DEVICE"):
             from PySide6.QtCore import QMetaObject, Q_ARG
             QMetaObject.invokeMethod(window, "openDevice", Q_ARG("QVariant", os.environ["LOGIMAGIC_DEVICE"]),

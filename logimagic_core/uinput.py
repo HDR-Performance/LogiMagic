@@ -21,14 +21,19 @@ UI_DEV_DESTROY = 0x5502
 
 EVENT = struct.Struct("llHHi")
 
+# Keyboard keys the virtual device offers: the standard and multimedia block
+# (KEY_ESC to KEY_MICMUTE and beyond, which includes play/pause, next and
+# previous track, volume, mute, brightness and the browser keys) plus F13-F24.
+KEY_CODES = frozenset(range(1, 256))
+
 
 class VirtualInput:
     """A virtual mouse and keyboard that plays macro output."""
 
-    def __init__(self, name="LogiMagic virtual input", keys=range(1, 249)):
+    def __init__(self, name="LogiMagic virtual input", keys=KEY_CODES):
         self.fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK)
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
-        for code in list(keys) + list(MOUSE_BUTTONS.values()):
+        for code in sorted(keys) + list(MOUSE_BUTTONS.values()):
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_REL)
         for code in (REL_HWHEEL, REL_WHEEL):
@@ -46,6 +51,9 @@ class VirtualInput:
         sec, usec = int(now), int((now % 1) * 1_000_000)
         os.write(self.fd, EVENT.pack(sec, usec, kind, code, value))
         os.write(self.fd, EVENT.pack(sec, usec, EV_SYN, SYN_REPORT, 0))
+
+    def emit_rel(self, code, value):
+        self.emit(code, value, EV_REL)
 
     def close(self):
         try:

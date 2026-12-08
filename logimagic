@@ -268,15 +268,22 @@ def bind(button, macro_name):
             raise SystemExit(f"logimagic: no macro named {macro_name!r}")
         bindings[button] = macro_name
     os.makedirs(CONFIG_DIR, exist_ok=True)
+    try:
+        with open(BINDINGS_FILE) as f:
+            data = json.load(f)   # keep the G-Shift layer and anything else saved
+    except (FileNotFoundError, ValueError):
+        data = {}
+    data["g502"] = bindings
     with open(BINDINGS_FILE, "w") as f:
-        json.dump({"g502": bindings}, f, indent=2)
+        json.dump(data, f, indent=2)
     print(json.dumps(bindings, indent=2))
     return 0
 
 
 def run(dry_run, seconds):
     """Play bound macros when their G502 buttons are pressed."""
-    bindings = read_bindings()
+    # Only macro bindings; the service runs commands, keys, system actions and G-Shift.
+    bindings = {b: v for b, v in read_bindings().items() if isinstance(v, str)}
     library = {m["name"]: m for m in read_macros()}
     if not bindings:
         raise SystemExit("logimagic: nothing bound. Try: logimagic bind G8 \"Rapid Fire\"")

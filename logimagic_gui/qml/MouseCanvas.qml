@@ -9,6 +9,7 @@ Item {
     onAssignmentsChanged: lines.requestPaint()
     property var assignments: ({})     // "G8" → {label, system | macro, custom}
     property string selected: ""
+    property bool shiftLayer: false     // G-Shift layer: unassigned callouts are greyed
     property bool callouts: true
     property color primary: "#3a3c42"
     property color logo: "#3a3c42"
@@ -46,6 +47,7 @@ Item {
 
     onViewChanged: lines.requestPaint()
     onSelectedChanged: lines.requestPaint()
+    onShiftLayerChanged: lines.requestPaint()
     onWidthChanged: lines.requestPaint()
     onHeightChanged: lines.requestPaint()
 
@@ -59,6 +61,7 @@ Item {
             primary: canvas.primary
             logo: canvas.logo
             selected: canvas.selected
+            selectColor: canvas.shiftLayer ? Theme.bad : Theme.accent
             buttons: canvas.buttons
             transform: Scale { xScale: canvas.s; yScale: canvas.s }
         }
@@ -93,7 +96,9 @@ Item {
                 var by = canvas.oy + (b.y + b.h / 2) * canvas.s
                 var lx = b.side === "left" ? label.x + label.width : label.x
                 var ly = label.y + label.height / 2
-                c.strokeStyle = b.id === canvas.selected ? "#1196ff" : "rgba(255,255,255,0.28)"
+                var info = canvas.assignments[b.id] || {}
+                c.strokeStyle = b.id === canvas.selected ? (canvas.shiftLayer ? "#f54155" : "#1196ff")
+                              : (info.unassigned ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.28)")
                 c.lineWidth = 1
                 c.beginPath(); c.moveTo(lx, ly)
                 c.lineTo(b.side === "left" ? lx + 16 : lx - 16, ly)
@@ -124,8 +129,10 @@ Item {
             y: canvas.height / 2 - sameSide.length * 30 + slot * 60
             onYChanged: lines.requestPaint()
             radius: 4
-            color: chosen ? Qt.rgba(17 / 255, 150 / 255, 1, 0.16) : (area.containsMouse ? Theme.panelRaised : Theme.panel)
-            border.color: chosen ? Theme.accent : Theme.line
+            opacity: info.unassigned && !chosen ? 0.4 : 1
+            color: chosen ? (canvas.shiftLayer ? Qt.rgba(245 / 255, 65 / 255, 85 / 255, 0.16) : Qt.rgba(17 / 255, 150 / 255, 1, 0.16))
+                          : (area.containsMouse ? Theme.panelRaised : Theme.panel)
+            border.color: chosen ? (canvas.shiftLayer ? Theme.bad : Theme.accent) : Theme.line
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left; anchors.leftMargin: 12
@@ -140,7 +147,9 @@ Item {
                     width: parent.width
                     elide: Text.ElideRight
                     text: callout.info.label || "—"
-                    color: canvas.isDpi(callout.modelData.id) ? Theme.dpi
+                    color: callout.info.unassigned ? Theme.muted
+                         : callout.info.system === "g_shift" ? Theme.bad
+                         : canvas.isDpi(callout.modelData.id) ? Theme.dpi
                          : (callout.info.macro ? Theme.secondary : Theme.text)
                     font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold
                 }
