@@ -21,7 +21,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
        and the G-Shift layer.
 6. [ ] G515 device settings: inactivity lighting (dim after, off after),
        battery time estimate.
-7. [ ] Profiles: Desktop default plus per-application profiles holding
+7. [x] Profiles: Desktop default plus per-application profiles holding
        lighting, assignments and DPI; switch automatically on the focused
        Hyprland window; profile selector in the top bar; MCP tools.
 8. [ ] Merge, test every screen offscreen, update README and CLONE_SPEC,

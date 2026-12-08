@@ -64,8 +64,8 @@ Evidence key:
 
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
-| A1 | Profiles: Desktop default plus per-game/app profiles | UI profile selector; CFG | TODO |
-| A2 | Auto-switch profile on the active application | UI | TODO |
+| A1 | Profiles: Desktop default plus per-game/app profiles | UI profile selector; CFG | PASS: create, switch, delete, apps; lighting, assignments and DPI per profile; switch tested with a config copy |
+| A2 | Auto-switch profile on the active application | UI | PASS: Hyprland activewindow events and a persistent profile; focused class read live |
 | A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | TODO |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |

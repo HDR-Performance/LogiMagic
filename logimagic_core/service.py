@@ -21,7 +21,7 @@ import socketserver
 import threading
 import time
 
-from . import buttons, device_settings, hidpp, layouts, lighting, macros
+from . import buttons, device_settings, hidpp, layouts, lighting, macros, profiles
 from .uinput import EV_REL, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
@@ -130,6 +130,7 @@ class Service:
         self.clients_lock = threading.Lock()
         self.dpi_index = self.settings["g502"]["dpi_default"]
         self.dpi_shifted = False
+        self.profiles = profiles.Profiles(self, config_dir())
 
     # ----- lighting state ----------------------------------------------------
     def _lighting_file(self):
@@ -215,6 +216,7 @@ class Service:
         product, index = DEVICES[name]
         rgb_index = None
         last_reconnect = 0.0
+        last_event = None
         while not self.keeper_stop.is_set():
             nodes = hidpp.find_hidpp_node(product=product)
             if not nodes:
@@ -234,9 +236,12 @@ class Service:
                             continue
                         if data[0] in (hidpp.LONG, hidpp.VERY_LONG) and data[2] == rgb_index and data[3] == 0x10:
                             active = data[4] == 1
+                            if last_event == (active, int(time.monotonic() / 3)):
+                                continue          # the same state again within 3 s
+                            last_event = (active, int(time.monotonic() / 3))
                             self.log.add("keeper", device=name, event="wake" if active else "idle")
                             threading.Thread(target=self._reapply_8081, daemon=True,
-                                             args=(name, not active, "wake" if active else "idle")).start()
+                                             args=(name, not active, "wake" if active else "idle", 2)).start()
                         elif data[0] == hidpp.SHORT and data[2] == 0x41:
                             linked = not data[4] & 0x40
                             self.log.add("keeper", device=name, event="link up" if linked else "link down")
@@ -697,6 +702,31 @@ class Service:
             self.start_bindings({}, client)
         return self.assignments()[button]
 
+    # ----- profiles -----------------------------------------------------------
+    def get_profiles(self, params, client):
+        return self.profiles.summary()
+
+    def switch_profile(self, params, client):
+        return self.profiles.switch(params["name"], client)
+
+    def create_profile(self, params, client):
+        return self.profiles.create(params["name"], params.get("apps", []), params.get("copy_from"))
+
+    def delete_profile(self, params, client):
+        return self.profiles.delete(params["name"])
+
+    def rename_profile(self, params, client):
+        return self.profiles.rename(params["name"], params["new_name"])
+
+    def set_profile_apps(self, params, client):
+        return self.profiles.set_apps(params["name"], params.get("apps", []))
+
+    def set_profile_options(self, params, client):
+        return self.profiles.set_options(params.get("auto_switch"), params.get("persistent"))
+
+    def list_windows(self, params, client):
+        return self.profiles.open_windows()
+
     def lighting_state(self, params, client):
         return self.lighting_state
 
@@ -711,6 +741,10 @@ class Service:
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,
         "set_onboard_mode": set_onboard_mode, "get_assignments": get_assignments, "assign": assign,
+        "get_profiles": get_profiles, "switch_profile": switch_profile, "create_profile": create_profile,
+        "delete_profile": delete_profile, "rename_profile": rename_profile,
+        "set_profile_apps": set_profile_apps, "set_profile_options": set_profile_options,
+        "list_windows": list_windows,
     }
 
     def call(self, method, params, client):
@@ -780,6 +814,7 @@ def serve(allow_input_s=0):
     threading.Thread(target=server.service.restore_lighting, daemon=True).start()
     threading.Thread(target=server.service._keeper, daemon=True).start()
     threading.Thread(target=server.service.restore_settings, daemon=True).start()
+    threading.Thread(target=server.service.profiles.watch, daemon=True).start()
 
     def stop(*_):
         raise KeyboardInterrupt
@@ -790,6 +825,7 @@ def serve(allow_input_s=0):
     except KeyboardInterrupt:
         pass
     finally:
+        server.service.profiles.stop.set()
         server.service.stop_bindings({}, "cli")
         server.service.output.close()
         server.server_close()

@@ -68,11 +68,30 @@ TOOLS = [
      {"since": {"type": "integer", "default": 0},
       "types": {"type": "array", "items": {"type": "string", "enum": [
           "button", "output", "testpad", "macro", "lighting", "bindings", "error", "test_input",
-          "dpi", "settings"]}},
+          "dpi", "settings", "profile", "keeper"]}},
       "limit": {"type": "integer", "default": 200}}, []),
     ("start_bindings", "start_bindings", "Start G502 button assignments (macros, DPI and scroll buttons).", {}, []),
     ("stop_bindings", "stop_bindings", "Stop G502 button assignments.", {}, []),
     ("get_settings", "get_settings", "LogiMagic settings (read-only for MCP clients).", {}, []),
+    # profiles
+    ("get_profiles", "get_profiles",
+     "Profiles (Desktop plus per-application), the active one, automatic switching, and the focused window class.",
+     {}, []),
+    ("switch_profile", "switch_profile",
+     "Activate a profile: saves the current lighting, assignments and DPI into the active profile and applies the target.",
+     {"name": {"type": "string"}}, ["name"]),
+    ("create_profile", "create_profile",
+     "Create a profile, copied from the active one (or copy_from). apps are window classes (Hyprland), "
+     "or 're:<regex>'.",
+     {"name": {"type": "string"}, "apps": {"type": "array", "items": {"type": "string"}},
+      "copy_from": {"type": "string"}}, ["name"]),
+    ("list_windows", "list_windows", "Open application windows (class and title), to tie profiles to apps.", {}, []),
+    ("delete_profile", "delete_profile", "Delete a profile (not Desktop).", {"name": {"type": "string"}}, ["name"]),
+    ("set_profile_apps", "set_profile_apps", "Set the window classes that activate a profile.",
+     {"name": {"type": "string"}, "apps": {"type": "array", "items": {"type": "string"}}}, ["name", "apps"]),
+    ("set_profile_options", "set_profile_options",
+     "Automatic switching on/off, and a persistent profile ('' for none) that overrides it.",
+     {"auto_switch": {"type": "boolean"}, "persistent": {"type": "string"}}, []),
     ("list_clients", "list_clients", "Programs connected to LogiMagic right now.", {}, []),
 ]
 

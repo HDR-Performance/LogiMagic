@@ -71,6 +71,8 @@ class Backend(QObject):
     assignChanged = Signal()
     settingsChanged = Signal()
     mcpTestChanged = Signal()
+    profilesChanged = Signal()
+    windowsChanged = Signal()
     _done = Signal(str, "QVariant")
 
     def __init__(self):
@@ -99,6 +101,8 @@ class Backend(QObject):
         self._settings = {}
         self._clients = []
         self._mcp_test = ""
+        self._profiles = {"active": "Desktop", "profiles": [], "auto_switch": True, "persistent": ""}
+        self._windows = []
         threading.Thread(target=self._frame_writer, daemon=True).start()
         self.client = self._connect()
         self.refresh_status()
@@ -154,6 +158,12 @@ class Backend(QObject):
             clients = self.call("list_clients") or []
             if clients != self._clients:
                 self._clients = clients
+            profiles = self.call("get_profiles") or self._profiles
+            if profiles != self._profiles:
+                if profiles.get("active") != self._profiles.get("active") and self._light["device"]:
+                    self.openDevice(self._light["device"])     # show the new profile's settings
+                self._profiles = profiles
+                self.profilesChanged.emit()
             settings = self.call("get_settings") or {}
             if settings != self._settings:
                 self._settings = settings
@@ -496,6 +506,14 @@ class Backend(QObject):
                 self._async("info", "device_info", {"device": self._light["device"]})
         elif tag == "assigned":
             self._load_assignments()
+        elif tag == "profiles":
+            self._profiles = result
+            self.profilesChanged.emit()
+            if self._light["device"]:
+                self.openDevice(self._light["device"])
+        elif tag == "windows":
+            self._windows = result
+            self.windowsChanged.emit()
 
     def _load_assignments(self):
         self._async("assign", "get_assignments")
@@ -610,6 +628,51 @@ class Backend(QObject):
             self._mcp_test = message
             self.mcpTestChanged.emit()
         threading.Thread(target=work, daemon=True).start()
+
+    # ----- profiles -------------------------------------------------------------
+    @Property("QVariantMap", notify=profilesChanged)
+    def profiles(self):
+        return self._profiles
+
+    @Property(str, notify=profilesChanged)
+    def activeProfile(self):
+        return self._profiles.get("active", "Desktop")
+
+    @Slot(str)
+    def switchProfile(self, name):
+        self._async("profiles", "switch_profile", {"name": name})
+
+    @Slot(str, "QVariantList")
+    def createProfile(self, name, apps):
+        self._async("profiles", "create_profile", {"name": name, "apps": list(apps)})
+
+    @Slot(str)
+    def deleteProfile(self, name):
+        self._async("profiles", "delete_profile", {"name": name})
+
+    @Slot(str, str)
+    def renameProfile(self, name, new_name):
+        self._async("profiles", "rename_profile", {"name": name, "new_name": new_name})
+
+    @Slot(str, "QVariantList")
+    def setProfileApps(self, name, apps):
+        self._async("profiles", "set_profile_apps", {"name": name, "apps": list(apps)})
+
+    @Slot(bool)
+    def setAutoSwitch(self, enabled):
+        self._async("profiles", "set_profile_options", {"auto_switch": enabled})
+
+    @Slot(str)
+    def setPersistentProfile(self, name):
+        self._async("profiles", "set_profile_options", {"persistent": name})
+
+    @Property("QVariantList", notify=windowsChanged)
+    def openWindows(self):
+        return self._windows
+
+    @Slot()
+    def refreshWindows(self):
+        self._async("windows", "list_windows")
 
     # ----- start at login (systemd user service) ------------------------------
     UNIT = os.path.expanduser("~/.config/systemd/user/logimagic.service")

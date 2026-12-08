@@ -45,6 +45,10 @@ def find_hidpp_node(vendor=0x046D, product=None):
     return nodes
 
 
+# Feature indexes are fixed by the firmware, so remember them across handles.
+_FEATURE_CACHE = {}
+
+
 class Device:
     def __init__(self, path, index=0xFF, sw_id=SW_ID):
         self.path = path
@@ -58,7 +62,7 @@ class Device:
                 self.short_reports = b"\x85\x10" in f.read()
         except OSError:
             pass
-        self._features = {}
+        self._features = _FEATURE_CACHE.setdefault((path, index), {})
         self.notifications = []
 
     def close(self):
@@ -108,6 +112,8 @@ class Device:
     def feature_index(self, feature_id):
         if feature_id not in self._features:
             reply = self.request(0, 0, bytes([feature_id >> 8, feature_id & 0xFF]))
+            if not reply[0] and feature_id in (0x8070, 0x8071, 0x8080, 0x8081):
+                return None   # don't cache a miss for lighting; a sleeping keyboard can answer 0
             self._features[feature_id] = reply[0] or None
         return self._features[feature_id]
 

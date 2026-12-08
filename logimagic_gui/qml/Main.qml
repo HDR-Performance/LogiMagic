@@ -14,7 +14,7 @@ ApplicationWindow {
     title: "LogiMagic"
     color: Theme.background
 
-    // "home" | "device" | "macrodev" | "settings"
+    // "home" | "device" | "profiles" | "macrodev" | "settings"
     property string page: "home"
     property int currentTab: 0          // kept for LOGIMAGIC_TAB screenshots
     onCurrentTabChanged: page = currentTab === 1 ? "macrodev" : "home"
@@ -87,9 +87,61 @@ ApplicationWindow {
                 }
             }
             NavItem { label: "Devices"; active: window.page === "home" || window.page === "device"; onClicked: window.goBack() }
+            NavItem { label: "Profiles"; active: window.page === "profiles"; onClicked: { backend.closeDevice(); window.page = "profiles" } }
             NavItem { label: "Macro Dev"; active: window.page === "macrodev"; onClicked: { backend.closeDevice(); window.page = "macrodev" } }
 
             Item { Layout.fillWidth: true }
+
+            // active profile selector, like G HUB's "Desktop: Default"
+            Rectangle {
+                id: selector
+                implicitWidth: selectorRow.implicitWidth + 28
+                implicitHeight: 34
+                radius: 4
+                color: selectorArea.containsMouse || profileMenu.visible ? Theme.panelRaised : "transparent"
+                border.color: Theme.lineHigh
+                Row {
+                    id: selectorRow
+                    anchors.centerIn: parent
+                    spacing: 8
+                    Text { text: "Profile"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: backend.activeProfile; color: Theme.text; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: "▾"; color: Theme.muted; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                }
+                MouseArea { id: selectorArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: profileMenu.open() }
+                Popup {
+                    id: profileMenu
+                    y: selector.height + 6
+                    width: Math.max(240, selector.width)
+                    padding: 6
+                    background: Rectangle { color: Theme.panel; radius: 6; border.color: Theme.line }
+                    contentItem: Column {
+                        spacing: 2
+                        Repeater {
+                            model: backend.profiles.profiles || []
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: profileMenu.width - 12; height: 36; radius: 4
+                                color: itemArea.containsMouse ? Theme.panelRaised : "transparent"
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter; x: 12
+                                    text: modelData.name
+                                    color: modelData.name === backend.activeProfile ? Theme.accent : Theme.text
+                                    font.family: Theme.font; font.pixelSize: 13
+                                }
+                                MouseArea { id: itemArea; anchors.fill: parent; hoverEnabled: true; onClicked: { backend.switchProfile(modelData.name); profileMenu.close() } }
+                            }
+                        }
+                        Rectangle { width: profileMenu.width - 12; height: 1; color: Theme.line }
+                        Rectangle {
+                            width: profileMenu.width - 12; height: 36; radius: 4
+                            color: manageArea.containsMouse ? Theme.panelRaised : "transparent"
+                            Text { anchors.verticalCenter: parent.verticalCenter; x: 12; text: "Manage profiles"; color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 13 }
+                            MouseArea { id: manageArea; anchors.fill: parent; hoverEnabled: true; onClicked: { profileMenu.close(); backend.closeDevice(); window.page = "profiles" } }
+                        }
+                    }
+                }
+            }
 
             Row {
                 spacing: 8
@@ -116,7 +168,7 @@ ApplicationWindow {
 
     StackLayout {
         anchors.fill: parent
-        currentIndex: ({ home: 0, device: 1, macrodev: 2, settings: 3 })[window.page]
+        currentIndex: ({ home: 0, device: 1, macrodev: 2, settings: 3, profiles: 4 })[window.page]
 
         DevicesPage { onOpen: (id, section) => window.openDevice(id, section) }
         DevicePage { id: devicePage; objectName: "devicePage"; onBack: window.goBack() }
@@ -124,5 +176,6 @@ ApplicationWindow {
             MacroDev { anchors.fill: parent; anchors.margins: 24; theme: Theme }
         }
         SettingsPage {}
+        ProfilesPage {}
     }
 }

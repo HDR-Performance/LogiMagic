@@ -112,6 +112,11 @@ open.
     (paint brush or select per key, quick groups, colours on device).
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
+- **Profiles** (and the selector at the top right): Desktop plus
+  profiles tied to applications. Each holds its own lighting, assignments
+  and DPI. With automatic switching on, LogiMagic follows the focused
+  Hyprland window; a persistent profile overrides that. "Add games & apps"
+  lists the open windows, or takes a window class (`re:<regex>` works).
 - **Macro Dev:** the test bench.
   - The **Test input** switch (see below).
   - **Mouse buttons:** start or stop the G502 assignments.
@@ -169,8 +174,10 @@ claude mcp add logimagic -- /path/to/logimagic mcp
 Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_keys`,
 `get_assignments`, `assign`, `set_dpi_levels`, `set_dpi`, `set_report_rate`,
 `set_fn_inversion`, `list_macros`, `run_macro`, `type_text`, `send_click`,
-`get_events`, `start_bindings`, `stop_bindings`, `get_settings` and
-`list_clients`.
+`get_events`, `start_bindings`, `stop_bindings`, `get_settings`,
+`list_clients`, `get_profiles`, `switch_profile`, `create_profile`,
+`delete_profile`, `set_profile_apps`, `set_profile_options` and
+`list_windows`.
 
 What you control:
 
@@ -181,7 +188,7 @@ What you control:
   turns off by itself after 10 minutes. Input goes to the focused window.
 
 Settings live in `~/.config/logimagic/`: `macros.json`, `bindings.json`,
-`lighting.json` and `settings.json`.
+`lighting.json`, `settings.json` and `profiles.json`.
 
 Smoke check: in **Settings → MCP & agents**, press **Test connection**. It
 reports 20 tools and the connected devices. From a terminal, the `status`
