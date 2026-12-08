@@ -346,6 +346,8 @@ def main():
     p = commands.add_parser("service", help="run the background service (devices, macros, bindings)")
     p.add_argument("--allow-test-input", type=float, default=0, metavar="SECONDS",
                    help="let clients send test input for this long (the Macro Dev switch)")
+    p = commands.add_parser("gui", help="open the LogiMagic window")
+    p.add_argument("--screenshot", help=argparse.SUPPRESS)
     commands.add_parser("mcp", help="MCP server on stdio; forwards to the running service")
     p = commands.add_parser("allow-input", help="allow test input through the service for N seconds (0 = off)")
     p.add_argument("seconds", type=float, nargs="?", default=600)
@@ -375,6 +377,9 @@ def main():
         from logimagic_core import service
         service.serve(args.allow_test_input)
         return 0
+    if args.command == "gui":
+        from logimagic_gui import app
+        return app.main(args.screenshot)
     if args.command == "mcp":
         from logimagic_core import mcp_server
         mcp_server.main()

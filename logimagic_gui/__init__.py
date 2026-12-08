@@ -1,0 +1,1 @@
+"""LogiMagic desktop window."""

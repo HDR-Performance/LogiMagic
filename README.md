@@ -85,6 +85,32 @@ Bind a macro to a G502 button (G3 to G11) and run it:
 restores it when it exits. Only one LogiMagic process can use the buttons
 at a time.
 
+## Window
+
+Needs PySide6 (`pacman -S pyside6` on Arch and Omarchy).
+
+```sh
+./logimagic gui
+```
+
+The window connects to the LogiMagic service, or starts one for as long as
+it's open. **Devices** shows each device with lighting presets. **Macro Dev**
+is the test bench:
+
+- the **Test input** switch (see below);
+- **Mouse buttons:** start or stop the G502 bindings;
+- **Run a macro:** "Type into key pad", or "Click in 3 s" while you hover
+  over the mouse pad;
+- the **keyboard pad** records every key it receives;
+- the **mouse pad** counts clicks per button and shows the clicks per second
+  of the last burst;
+- **Live events** shows physical button presses, what macros sent, and what
+  the pads received.
+
+Smoke check: switch on Test input, choose `lm rep`, set 1000 ms and press
+"Click in 3 s" with the cursor over the mouse pad. The pad shows about 10
+clicks/s.
+
 ## Service and MCP (for testing with an agent)
 
 `logimagic service` runs in the background. It owns the devices, plays
