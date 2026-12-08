@@ -187,8 +187,9 @@ clicks/s.
 The G515 doesn't keep software lighting on its own. When it goes idle it
 reports so, and G HUB answers by re-sending the frame at half brightness;
 on the next keypress it re-sends it at full brightness (see
-`hidpp-protocol-notes.md`). The LogiMagic service does the same, and also
-re-sends the frame when the keyboard reconnects. Its events show as
+`hidpp-protocol-notes.md`). LogiMagic processes these events in order and
+reselects per-key lighting before restoring the full frame on wake or
+reconnect. Its events show as
 "g515 reported idle" or "wake" followed by "re-applied".
 
 The service also keeps the whole G515 frame, because the keyboard can't

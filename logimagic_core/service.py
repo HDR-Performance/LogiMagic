@@ -237,7 +237,9 @@ class Service:
             frame = dict.fromkeys((str(k["usage"]) for k in layouts.layout(name)), "000000")
             frame.update(state["frame"])
             return frame
-        color = (state.get("zones", {}).get("all") or {}).get("color", "")
+        zones = state.get("zones", {})
+        effect = zones.get("primary") if name == "g515" else None
+        color = (effect or zones.get("all") or {}).get("color", "")
         if color == "off":
             color = "000000"
         if len(color) != 6:
@@ -245,50 +247,43 @@ class Service:
         return {str(k["usage"]): color for k in layouts.layout(name)}
 
     def _reapply_8081(self, name, idle, reason, attempts=1):
-        """What G HUB does on a G515 idle, wake or reconnect: take control and
-        re-send the frame (half brightness when idle)."""
-        animator = self.animators.get(name)
-        if animator:
-            if not idle:
-                # Wake: the animation takes control again ([01 03 05]) and carries on;
-                # after a reconnect it selects per-key mode first.
-                animator.resume(select=reason == "reconnect")
-                self.log.add("lighting", device=name, color=f"animation resumed ({reason})", zone="keys",
-                             source="keeper")
-                return
-            animator.pause()       # idle: hold the current frame at half brightness, as G HUB does
-        frame = self.desired_frame(name)
-        if not frame:
-            return
-        colors = {int(k): bytes.fromhex(v) for k, v in frame.items()}
+        """Repaint the saved frame, taking back per-key mode when the keyboard wakes."""
         for attempt in range(attempts):
             try:
-                with self.light_locks[name], self._open_light(name) as dev:
-                    light = lighting.Lighting(dev)
-                    if reason == "reconnect":
-                        light._keys_8081(colors, None)   # select per-key mode again too
-                    else:
-                        light.repaint_8081(colors, idle=idle)
+                with self.lighting_write_lock:
+                    animator = self.animators.get(name)
+                    if animator:
+                        if not idle:
+                            animator.resume(select=True)
+                            self.log.add("lighting", device=name, color=f"animation resumed ({reason})",
+                                         zone="keys", source="keeper")
+                            return
+                        animator.pause()
+
+                    frame = self.desired_frame(name)
+                    if not frame:
+                        return
+                    colors = {int(key): bytes.fromhex(value) for key, value in frame.items()}
+                    with self.light_locks[name], self._open_light(name) as dev:
+                        light = lighting.Lighting(dev)
+                        if idle:
+                            light.repaint_8081(colors, idle=True)
+                        else:
+                            # After deep idle the firmware can be back in its own effect.
+                            # An active keyboard can select per-key mode again safely.
+                            light._keys_8081(colors, None)
                 self.log.add("lighting", device=name, color=f"re-applied ({reason})", zone="keys", source="keeper")
                 return
-            except Exception as error:
+            except (OSError, LookupError, ValueError, hidpp.HidppError, lighting.LightingError) as error:
                 if attempt == attempts - 1:
                     self.log.add("error", where=f"keeper {name} {reason}", message=str(error))
-                else:
-                    time.sleep(2)
+                elif self.keeper_stop.wait(0.25):
+                    return
 
     def _keeper(self, name="g515"):
-        """Hold the receiver open and re-apply lighting when the keyboard asks for it.
-
-        The keyboard sends 8071 event 1 ([01] active, [00] idle) when it
-        wakes or dims, and the receiver sends a 0x41 notification when the
-        keyboard (re)connects. G HUB re-sends control and the frame on each;
-        see hidpp-protocol-notes.md.
-        """
+        """Process receiver events in order so a late idle repaint can't overwrite wake."""
         product, index = DEVICES[name]
-        rgb_index = None
-        last_reconnect = 0.0
-        last_event = None
+        last_reconnect = float("-inf")
         while not self.keeper_stop.is_set():
             nodes = hidpp.find_hidpp_node(product=product)
             if not nodes:
@@ -296,39 +291,37 @@ class Service:
                 continue
             try:
                 with hidpp.Device(nodes[0], index, sw_id=KEEPER_SW_ID) as dev:
+                    rgb_index = None
                     while not self.keeper_stop.is_set():
                         if rgb_index is None:
                             try:
                                 rgb_index = dev.feature_index(lighting.RGB_EFFECTS)
                             except hidpp.HidppError:
-                                self.keeper_stop.wait(5)  # keyboard asleep or off; try later
-                                continue
-                        data = dev.read(1.0)
+                                pass  # still listen for the receiver's link notification
+                        data = dev.notifications.pop(0) if dev.notifications else dev.read(1.0)
+                        if data == b"":
+                            raise OSError("receiver disconnected")
                         if not data or len(data) < 5 or data[1] != index:
                             continue
-                        if data[0] in (hidpp.LONG, hidpp.VERY_LONG) and data[2] == rgb_index and data[3] == 0x10:
-                            active = data[4] == 1
-                            if last_event == (active, int(time.monotonic() / 3)):
-                                continue          # the same state again within 3 s
-                            last_event = (active, int(time.monotonic() / 3))
-                            self.log.add("keeper", device=name, event="wake" if active else "idle")
-                            threading.Thread(target=self._reapply_8081, daemon=True,
-                                             args=(name, not active, "wake" if active else "idle", 2)).start()
+                        if (data[0] in (hidpp.LONG, hidpp.VERY_LONG) and data[2] == rgb_index
+                                and data[3] == 0x10 and data[4] in (0, 1)):
+                            event = "wake" if data[4] else "idle"
+                            self.log.add("keeper", device=name, event=event)
+                            self._reapply_8081(name, not data[4], event, attempts=2 if data[4] else 1)
                         elif data[0] == hidpp.SHORT and data[2] == 0x41:
                             linked = not data[4] & 0x40
                             self.log.add("keeper", device=name, event="link up" if linked else "link down")
-                            if linked and time.monotonic() - last_reconnect > 5:
+                            if not linked:
+                                last_reconnect = float("-inf")
+                            elif time.monotonic() - last_reconnect > 5:
                                 last_reconnect = time.monotonic()
-                                rgb_index = None       # look the feature up again after a reconnect
-
-                                def later():
-                                    time.sleep(1.5)    # give the keyboard a moment to boot
-                                    self._reapply_8081(name, False, "reconnect", attempts=3)
-                                    self._restore_inactivity()
-                                    self._restore_g515_game_mode()
-                                threading.Thread(target=later, daemon=True).start()
+                                rgb_index = None
+                                if self.keeper_stop.wait(1.5):
+                                    return
+                                self._reapply_8081(name, False, "reconnect", attempts=3)
+                                self._restore_inactivity()
+                                self._restore_g515_game_mode()
             except OSError:
-                rgb_index = None
                 self.keeper_stop.wait(2)
 
     # ----- software animations -------------------------------------------------

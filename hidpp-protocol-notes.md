@@ -164,6 +164,9 @@ dimming itself; the keyboard only reports the state.
 When the keyboard reconnects, the receiver sends a HID++ 1.0 `0x41`
 notification for slot 1 (bit 6 of the first parameter clear = link up).
 LogiMagic then repeats the full sequence, including the zone `ff` select.
+LogiMagic also selects zone `ff` on an active wake event to recover if
+the keyboard reverted to its own effect while idle. The idle path still
+repaints without selecting the zone.
 
 The `8081` frame can't be read back, so the software must keep the whole
 frame. Sending only the changed keys loses the rest.

@@ -163,10 +163,11 @@ class Sink8081:
 
     def reset(self, select=True):
         """After a wake (control only) or a reconnect or error (select too)."""
-        if select:
-            self.need_select = True
-        else:
-            self.need_control = True
+        with self.lock:
+            if select:
+                self.need_select = True
+            else:
+                self.need_control = True
 
     def close(self):
         with self.lock:
