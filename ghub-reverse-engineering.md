@@ -30,7 +30,7 @@ The copies are kept outside this repository in `~/Work/targets/ghub/`:
 | Component | Role |
 | --- | --- |
 | `lghub_agent.exe` | Native x86-64 service (101 MB). It owns the devices, loads the device database and decrypts encrypted shards with OpenSSL AES-GCM. LogiMagic replaces this component. |
-| `lghub.exe` + `resources/app.asar` | Electron UI (package.json `app-version` 43.2.0). It holds no device logic and only sends requests to the agent. |
+| `lghub.exe` + `resources/app.asar` | Electron host and packaged UI. The main process opens the agent IPC connection and the renderer implements workflows for device settings, lighting, assignments and profiles. |
 | `lghub_updater.exe`, `lghub_software_manager.exe` | Depot download and update. |
 | `programdata/depots/894860/*` | Content depots: device database, per-device assets, firmware (DFU) and applets. |
 
@@ -41,7 +41,8 @@ Confirmed in `app-asar/main.js` (minified; the client class contains
 
 - Transport: Windows named pipe `\\.\pipe\e0c10619-60c9-5414-a4e8-5d9e19d4dedc`.
   On other platforms it is a Unix socket at `/tmp/e0c10619-60c9-5414-a4e8-5d9e19d4dedc`.
-  The G-series lighting service `lghub_gl` uses `acdfb0c3-9176-504d-8116-544eabf9e165`.
+  The auxiliary GL connection uses `acdfb0c3-9176-504d-8116-544eabf9e165`.
+  The PE product name of `lghub_gl.exe` identifies it as Logi Game Launcher.
 - Frame, with all integers u32 little-endian:
   `total_len (= proto_len + msg_len + 8) | proto_len | proto ("json" or "protobuf") | msg_len | msg`.
 - Message: `{msgId, verb, path, origin, result: {code, what}, payload}`.
@@ -367,16 +368,14 @@ encrypted shard. Its firmware depot `g515_ls_tkl_keyboard_dfu`
 
 ## Open work
 
-1. Decompile `lghub_agent.exe` after a provider is configured for REA (see
-   below). Priorities:
-   - shard decryption
+1. Continue native `lghub_agent.exe` analysis. Priorities:
    - HID++ feature handlers, compared with the [Solaar baseline](solaar-baseline.md)
    - onboard profile read and write (`0x8100`)
    - RGB effect encoding (`0x8070` and `0x8071`)
    - DPI and report rate
 2. Continue mapping the active animation playback path in the native agent.
-   The full renderer exceeded the REA analysis budget; smaller byte-mapped
-   renderer excerpts analyzed successfully.
+   The renderer's factory inventory and selected REA traces are recorded
+   in the suite investigation.
 3. Inspect `user-local/settings.db` for the stored profile schema.
 4. Runtime capture in the VM: snapshot first, then pass the G515 and G502
    through via USB, capture the named-pipe traffic and the HID++ reports, and
@@ -384,10 +383,11 @@ encrypted shard. Its firmware depot `g515_ls_tkl_keyboard_dfu`
 
 ## REA status
 
-`open_binary` on `lghub_agent.exe` succeeds, but no native provider is
-available: Ghidra (`GHIDRA_INSTALL_DIR` unset), IDA, Hopper and Kuna are all
-unconfigured. The REA User Guide requires Ghidra 12.2 or later with a 64-bit
-JDK, followed by `rea doctor --provider ghidra --json` and an MCP restart.
+The connected MCP process opened the agent's PE metadata with no native
+provider bound. A separate REA CLI process can start Ghidra 12.2 with a
+64-bit JDK by setting `GHIDRA_INSTALL_DIR` and `JAVA_HOME` for that process.
+Native analysis coverage is tracked in
+[the suite investigation](ghub-suite-investigation.md).
 
 The REA-Prompts feature-tracing workflow identified two renderer paths.
 Releasing the preset Rate slider commits `periodInMs`. Releasing the
