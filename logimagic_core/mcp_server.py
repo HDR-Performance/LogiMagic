@@ -53,6 +53,20 @@ TOOLS = [
      {"enabled": {"type": "boolean"}}, ["enabled"]),
     # macros and test input
     ("list_macros", "list_macros", "List saved macros with their mode and steps.", {}, []),
+    ("save_macro", "save_macro",
+     "Create or replace a macro in macros.json; give old_name to rename one (its button assignments "
+     "follow). Running assignments reload. Macro JSON: {\"name\": str, \"mode\": \"once\" (No repeat) | "
+     "\"held\" (Repeat while holding) | \"toggle\" | \"sequence\", \"steps\": [...] for once/held/toggle, "
+     "or \"press\", \"hold\", \"release\": [...] for sequence, optional \"standard_delay\": ms (play this "
+     "delay after every action instead of the delay steps, G HUB's 'Use standard delays'), optional "
+     "\"show_updown\": bool (display only)}. Steps: {\"key\": Linux key code (KEY_A = 30), \"down\": bool}, "
+     "{\"tap\": code}, {\"text\": \"US keyboard characters\"}, {\"delay\": ms}, {\"click\": 1-5} "
+     "(1 primary, 2 secondary, 3 middle, 4 back, 5 forward), {\"button\": 1-5, \"down\": bool}. "
+     "A repeating macro needs a delay. Launch application steps can only be added in the LogiMagic window.",
+     {"macro": {"type": "object"}, "old_name": {"type": "string"}}, ["macro"]),
+    ("delete_macro", "delete_macro",
+     "Delete a macro by name. Buttons assigned to it go back to their default.",
+     {"name": {"type": "string"}}, ["name"]),
     ("run_macro", "run_macro",
      "Press a macro's trigger for hold_ms, release it, and return every input event it sent. "
      "Needs test input allowed in LogiMagic. Input goes to the focused window.",

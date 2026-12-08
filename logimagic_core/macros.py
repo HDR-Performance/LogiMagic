@@ -19,8 +19,18 @@ Steps:
     {"tap": K}              key down and up
     {"text": "hello"}       type text (US layout)
     {"delay": ms}
+    {"launch": ["prog", "arg"]}  start a program (no shell, not waited for)
+
+Optional macro fields, written by the macro editor:
+    "standard_delay": ms    G HUB's "Use standard delays": play this delay
+                            after every action and skip the stored delays
+                            (they are kept for when the option is turned off)
+    "show_updown": bool     editor display option only
 """
 import json
+import os
+import shlex
+import subprocess
 import threading
 import time
 
@@ -58,7 +68,23 @@ TEXT_KEYS = {
 }
 TEXT_KEYS.update({c.upper(): (code, True) for c, (code, _) in list(TEXT_KEYS.items()) if c.isalpha()})
 KEY_LEFTSHIFT = 42
-STEP_KINDS = ("click", "button", "key", "tap", "text", "delay")
+STEP_KINDS = ("click", "button", "key", "tap", "text", "delay", "launch")
+MAX_DELAY_MS = 600_000
+MAX_NAME = 64
+
+# Linux key code → name shown in the macro editor.
+KEY_LABELS = {code: char.upper() for char, (code, shift) in TEXT_KEYS.items()
+              if not shift and char.isprintable() and char != " "}
+KEY_LABELS.update({
+    1: "Esc", 14: "Backspace", 15: "Tab", 28: "Enter", 57: "Space", 58: "Caps Lock",
+    29: "Left Ctrl", 97: "Right Ctrl", 42: "Left Shift", 54: "Right Shift", 56: "Left Alt",
+    100: "Right Alt", 125: "Left Super", 126: "Right Super", 127: "Menu",
+    **{59 + i: f"F{i + 1}" for i in range(10)}, 87: "F11", 88: "F12",
+    110: "Insert", 111: "Delete", 102: "Home", 107: "End", 104: "Page Up", 109: "Page Down",
+    103: "Up", 108: "Down", 105: "Left", 106: "Right", 99: "Print Screen", 70: "Scroll Lock",
+    119: "Pause", 69: "Num Lock", 96: "Keypad Enter",
+})
+BUTTON_LABELS = {1: "Primary", 2: "Secondary", 3: "Middle", 4: "Back", 5: "Forward"}
 
 
 class MacroError(ValueError):
@@ -75,10 +101,196 @@ def validate(macro):
                 raise MacroError(f"{macro.get('name')}: unknown step {step}")
             if "text" in step and any(c not in TEXT_KEYS for c in step["text"]):
                 raise MacroError(f"{macro.get('name')}: can't type {step['text']!r} yet")
+            if "launch" in step and not (isinstance(step["launch"], list) and step["launch"]
+                                         and all(isinstance(a, str) for a in step["launch"])
+                                         and step["launch"][0]):
+                raise MacroError(f"{macro.get('name')}: launch needs a program and arguments as a list")
+    standard = macro.get("standard_delay")
+    if standard is not None and not (isinstance(standard, int) and not isinstance(standard, bool)
+                                     and 1 <= standard <= MAX_DELAY_MS):
+        raise MacroError(f"{macro.get('name')}: standard_delay must be 1-{MAX_DELAY_MS} ms")
     loops = macro["steps"] if macro["mode"] in ("held", "toggle") else macro.get("hold", [])
-    if loops and not any("delay" in s for s in loops):
+    if loops and not any("delay" in s for s in playable(macro, loops)):
         raise MacroError(f"{macro['name']}: a looping macro needs at least one delay")
     return macro
+
+
+def playable(macro, steps):
+    """The steps as played: with standard delays, stored delays are replaced by
+    the standard delay after every action (as G HUB does)."""
+    standard = macro.get("standard_delay")
+    if not standard:
+        return steps
+    return [part for step in steps if "delay" not in step for part in (step, {"delay": standard})]
+
+
+def untypable(text):
+    """Characters the virtual keyboard can't type yet (it types US layout)."""
+    return sorted({c for c in text if c not in TEXT_KEYS})
+
+
+def check(macro):
+    """Strict check for a macro written by the editor or an agent. Returns a
+    clean copy holding only known fields."""
+    if not isinstance(macro, dict):
+        raise MacroError("a macro is a JSON object")
+    name = macro.get("name")
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > MAX_NAME:
+        raise MacroError(f"name must be 1-{MAX_NAME} characters")
+    name = name.strip()
+    mode = macro.get("mode")
+    if mode not in MODES:
+        raise MacroError(f"{name}: mode must be one of {', '.join(MODES)}")
+    clean = {"name": name, "mode": mode}
+    lists = ("press", "hold", "release") if mode == "sequence" else ("steps",)
+    for part in lists:
+        steps = macro.get(part, [])
+        if not isinstance(steps, list):
+            raise MacroError(f"{name}: {part} must be a list of steps")
+        clean[part] = [check_step(name, step) for step in steps]
+    if not any("delay" not in step for part in lists for step in clean[part]):
+        raise MacroError(f"{name}: add at least one step")
+    if macro.get("standard_delay") is not None:
+        clean["standard_delay"] = macro["standard_delay"]
+    if macro.get("show_updown"):
+        clean["show_updown"] = True
+    return validate(clean)
+
+
+def _is_int(value, low, high):
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+def check_step(name, step):
+    if not isinstance(step, dict) or len([k for k in step if k in STEP_KINDS]) != 1:
+        raise MacroError(f"{name}: each step has exactly one of {', '.join(STEP_KINDS)}: {step!r}")
+    if "delay" in step:
+        if not _is_int(step["delay"], 0, MAX_DELAY_MS):
+            raise MacroError(f"{name}: delay must be 0-{MAX_DELAY_MS} ms")
+        return {"delay": step["delay"]}
+    if "click" in step:
+        if step["click"] not in BUTTON_LABELS or isinstance(step["click"], bool):
+            raise MacroError(f"{name}: mouse buttons are 1-5")
+        return {"click": step["click"]}
+    if "button" in step:
+        if step["button"] not in BUTTON_LABELS or not isinstance(step.get("down"), bool):
+            raise MacroError(f"{name}: a button step needs button 1-5 and down true or false")
+        return {"button": step["button"], "down": step["down"]}
+    if "key" in step:
+        if not _is_int(step["key"], 1, 248) or not isinstance(step.get("down"), bool):
+            raise MacroError(f"{name}: a key step needs a Linux key code 1-248 and down true or false")
+        return {"key": step["key"], "down": step["down"]}
+    if "tap" in step:
+        if not _is_int(step["tap"], 1, 248):
+            raise MacroError(f"{name}: tap needs a Linux key code 1-248")
+        return {"tap": step["tap"]}
+    if "text" in step:
+        text = step["text"]
+        if not isinstance(text, str) or not text or len(text) > 2000:
+            raise MacroError(f"{name}: text must be 1-2000 characters")
+        bad = untypable(text)
+        if bad:
+            raise MacroError(f"{name}: can't type {''.join(bad)!r} yet (US keyboard characters only)")
+        return {"text": text}
+    argv = step["launch"]
+    if not (isinstance(argv, list) and argv and all(isinstance(a, str) and len(a) < 4096 for a in argv)
+            and argv[0].strip()):
+        raise MacroError(f"{name}: launch needs a list: program, then arguments")
+    return {"launch": list(argv)}
+
+
+def launches(macro):
+    """Every launch step's command, in order."""
+    return [step["launch"] for part in ("steps", "press", "hold", "release")
+            for step in macro.get(part, []) if "launch" in step]
+
+
+def launch(argv):
+    """Start a program without a shell and without waiting for it."""
+    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    threading.Thread(target=proc.wait, daemon=True).start()  # reap it when it exits
+    return proc
+
+
+def step_label(step):
+    """(kind, label, detail) for showing a step in the editor."""
+    if "delay" in step:
+        return "delay", f"{step['delay']} ms", ""
+    if "click" in step:
+        return "mouse", f"{BUTTON_LABELS.get(step['click'], step['click'])} click", ""
+    if "button" in step:
+        return "mouse", f"{BUTTON_LABELS.get(step['button'], step['button'])} button", \
+            "down" if step["down"] else "up"
+    if "key" in step:
+        return "key", KEY_LABELS.get(step["key"], f"Key {step['key']}"), "down" if step["down"] else "up"
+    if "tap" in step:
+        return "key", KEY_LABELS.get(step["tap"], f"Key {step['tap']}"), ""
+    if "text" in step:
+        return "text", step["text"], ""
+    if "launch" in step:
+        return "launch", shlex.join(step["launch"]), ""
+    return "?", str(step), ""
+
+
+def rows(steps, standard=False, show_updown=False):
+    """Group steps into the editor's rows. Each row lists the step indices it
+    covers, so moving or deleting a row moves or deletes them together.
+
+    - With standard delays the stored delays are hidden: each joins the row
+      before it (or the first row).
+    - Without "show key down/up", a key or button down followed by its up
+      (with at most one delay between) shows as one row.
+    """
+    result = []
+    i = 0
+    while i < len(steps):
+        step = steps[i]
+        if "delay" in step and standard:
+            if result:
+                result[-1]["indices"].append(i)
+            else:
+                result.append({"kind": "hidden", "label": "", "detail": "", "indices": [i]})
+            i += 1
+            continue
+        kind, label, detail = step_label(step)
+        row = {"kind": kind, "label": label, "detail": detail, "indices": [i]}
+        if "delay" in step:
+            row["delay"] = step["delay"]
+        pair = "key" if "key" in step else "button" if "button" in step else None
+        if pair and step["down"] and not show_updown:
+            for j in (i + 1, i + 2):
+                if j >= len(steps) or (j == i + 2 and "delay" not in steps[i + 1]):
+                    break
+                other = steps[j]
+                if other.get(pair) == step[pair] and other.get("down") is False:
+                    row["indices"] = list(range(i, j + 1))
+                    row["detail"] = ""
+                    if pair == "button":
+                        row["label"] = f"{BUTTON_LABELS.get(step['button'], step['button'])} click"
+                    if j == i + 2 and not standard:
+                        row["detail"] = f"held {steps[i + 1]['delay']} ms"
+                    break
+        if result and result[-1]["kind"] == "hidden":
+            row["indices"] = result.pop()["indices"] + row["indices"]
+        result.append(row)
+        i = row["indices"][-1] + 1
+    return result
+
+
+def move_row(steps, groups, index, to):
+    """Move row `index` to position `to` (rows as returned by rows())."""
+    if not (0 <= index < len(groups) and 0 <= to < len(groups)) or index == to:
+        return list(steps)
+    blocks = [[steps[i] for i in row["indices"]] for row in groups]
+    block = blocks.pop(index)
+    blocks.insert(to, block)
+    return [step for b in blocks for step in b]
+
+
+def delete_row(steps, groups, index):
+    drop = set(groups[index]["indices"]) if 0 <= index < len(groups) else set()
+    return [step for i, step in enumerate(steps) if i not in drop]
 
 
 def from_ghub_card(card):
@@ -143,6 +355,10 @@ class Player:
     def __init__(self, macro, output):
         self.macro = validate(macro)
         self.output = output
+        # Outputs that can't start programs for real (dry runs, tests) provide launch().
+        self.launch = getattr(output, "launch", None) or launch
+        self.parts = {name: playable(self.macro, self.macro.get(name, []))
+                      for name in ("steps", "press", "hold", "release")}
         self._stop = threading.Event()
         self._thread = None
         self._held = set()
@@ -154,6 +370,12 @@ class Player:
             self._step(step)
 
     def _step(self, step):
+        if "launch" in step:
+            try:
+                self.launch(list(step["launch"]))
+            except OSError:
+                pass  # a missing program must not stop the macro
+            return
         if "delay" in step:
             self._stop.wait(max(step["delay"], MIN_DELAY_MS) / 1000)
         elif "click" in step:
@@ -186,8 +408,12 @@ class Player:
         self._held.clear()
 
     def _loop(self, steps=None):
+        steps = steps if steps is not None else self.parts["steps"]
         while not self._stop.is_set():
-            self._run(steps if steps is not None else self.macro["steps"])
+            if not steps:
+                self._stop.wait()  # nothing to repeat: wait for the release
+                break
+            self._run(steps)
         self._release_all()
 
     def _start(self, target):
@@ -208,7 +434,7 @@ class Player:
         mode = self.macro["mode"]
         if mode == "once":
             if not self.running():
-                self._start(lambda: (self._run(self.macro["steps"]), self._release_all()))
+                self._start(lambda: (self._run(self.parts["steps"]), self._release_all()))
         elif mode == "held":
             if not self.running():
                 self._start(self._loop)
@@ -216,9 +442,9 @@ class Player:
             self._halt() if self.running() else self._start(self._loop)
         elif mode == "sequence" and not self.running():
             def press_then_hold():
-                self._run(self.macro.get("press", []))
-                if self.macro.get("hold"):
-                    self._loop(self.macro["hold"])
+                self._run(self.parts["press"])
+                if self.parts["hold"]:
+                    self._loop(self.parts["hold"])
             self._start(press_then_hold)
 
     def release(self):
@@ -228,7 +454,7 @@ class Player:
         elif mode == "sequence":
             self._halt()
             self._stop.clear()
-            self._run(self.macro.get("release", []))
+            self._run(self.parts["release"])
             self._release_all()
 
     def wait(self):
@@ -245,3 +471,17 @@ def load(path):
     with open(path) as f:
         data = json.load(f)
     return [validate(m) for m in data.get("macros", [])]
+
+
+def save(path, items):
+    """Write the macro list, keeping any other top-level fields of the file."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (FileNotFoundError, ValueError):
+        data = {}
+    data["macros"] = items
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+    os.replace(path + ".tmp", path)
