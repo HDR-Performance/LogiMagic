@@ -98,7 +98,8 @@ It connects to the LogiMagic service, or starts one for as long as it's
 open.
 
 - **Devices:** a card per device with a preview in its current colours.
-  Click a card, or one of its buttons, to open the device.
+  Use Grid or List to change the layout. Click a device or one of its
+  quick buttons to open it.
 - **Device page:** a left rail, a side panel and the device canvas.
   - **Sensitivity** (G502): up to 5 DPI levels, a default level, and DPI
     shift in amber. The slider is linear to 4000 DPI and compressed above,

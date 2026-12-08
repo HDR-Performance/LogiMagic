@@ -72,3 +72,4 @@ Evidence key:
 | A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen after merging G512 Game Mode |
 | A7 | MCP settings inside LogiMagic (LogiMagic-only) | — | PASS: access switch, commands to copy, connection test, client list, tool list |
 | A8 | Device firmware shown | UI settings; feature 0003 | PASS: all three devices |
+| A9 | Home grid/list toggle | UI | PASS: both layouts rendered offscreen at 1024 × 768; opening a device and returning with Esc checked |
