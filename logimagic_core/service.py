@@ -948,6 +948,84 @@ class Service:
         return self.get_game_mode({"device": name}, client)
     # ----- end of G512 Game Mode -------------------------------------------------
 
+    # ===== macro editor: save, rename, duplicate and delete macros =========
+    # The window's macro editor and MCP clients write macros.json through
+    # these methods. Bindings follow renames and deletes, and running
+    # bindings reload so a saved macro takes effect at once.
+    _macro_file_lock = threading.Lock()
+
+    def _macro_file(self):
+        return os.path.join(config_dir(), "macros.json")
+
+    def _read_macro_list(self):
+        try:
+            with open(self._macro_file()) as f:
+                return json.load(f).get("macros", [])
+        except FileNotFoundError:
+            return []
+
+    def _reload_bindings(self, client):
+        if self.button_thread and self.button_thread.is_alive():
+            self.stop_bindings({}, client)
+            self.start_bindings({}, client)
+
+    def _rebind(self, old, new):
+        """Point bindings at a renamed macro (new) or drop them (new=None)."""
+        bindings = self._bindings()
+        changed = {b: v for b, v in bindings.items() if v == old}
+        if not changed:
+            return []
+        for button in changed:
+            if new is None:
+                bindings.pop(button)
+            else:
+                bindings[button] = new
+        self._save_bindings(bindings)
+        return sorted(changed)
+
+    def save_macro(self, params, client):
+        """{"macro": {...}, "old_name": "..."}: create or replace a macro.
+        With old_name, the macro is renamed and its bindings follow."""
+        macro = macros.check(params.get("macro"))
+        old_name = params.get("old_name") or macro["name"]
+        with self._macro_file_lock:
+            items = self._read_macro_list()
+            names = [m.get("name") for m in items]
+            previous = items[names.index(old_name)] if old_name in names else {}
+            if client == "mcp" and macros.launches(macro) and macros.launches(macro) != macros.launches(previous):
+                # A launch step runs a program on a button press: only the person adds one.
+                raise PermissionError("agents can't add or change Launch application steps; "
+                                      "use the LogiMagic window")
+            if macro["name"] != old_name and macro["name"] in names:
+                raise ValueError(f"a macro named {macro['name']!r} already exists")
+            if old_name in names:
+                items[names.index(old_name)] = macro
+            else:
+                items.append(macro)
+            macros.save(self._macro_file(), items)
+            rebound = self._rebind(old_name, macro["name"]) if old_name != macro["name"] else []
+        self.log.add("macro", name=macro["name"], action="saved", source=client)
+        self._reload_bindings(client)
+        return {"saved": macro, "renamed_from": old_name if old_name != macro["name"] else None,
+                "bindings_updated": rebound}
+
+    def delete_macro(self, params, client):
+        """{"name": "..."}: delete a macro and unassign the buttons that played it."""
+        name = params.get("name")
+        with self._macro_file_lock:
+            items = self._read_macro_list()
+            kept = [m for m in items if m.get("name") != name]
+            if len(kept) == len(items):
+                raise KeyError(f"no macro named {name!r}")
+            macros.save(self._macro_file(), kept)
+            unbound = self._rebind(name, None)
+        self.log.add("macro", name=name, action="deleted", source=client)
+        self._reload_bindings(client)
+        return {"deleted": name, "buttons_unassigned": unbound}
+
+    MACRO_EDITOR_METHODS = {"save_macro": save_macro, "delete_macro": delete_macro}
+    # ===== end macro editor ================================================
+
     METHODS = {
         "status": status, "devices": devices, "allow_input": allow_input,
         "list_macros": list_macros, "run_macro": run_macro, "send_click": send_click,
@@ -967,6 +1045,7 @@ class Service:
         "list_windows": list_windows,
         # G512 Game Mode
         "get_game_mode": get_game_mode, "set_game_mode": set_game_mode,
+        **MACRO_EDITOR_METHODS,
     }
 
     def call(self, method, params, client):

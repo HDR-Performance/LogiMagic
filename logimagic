@@ -244,6 +244,9 @@ class PrintOutput:
     def emit(self, code, value):
         print(f"{(time.monotonic() - self.start) * 1000:7.1f} ms  code {code:#x} {'down' if value else 'up'}")
 
+    def launch(self, argv):  # a dry run never starts programs
+        print(f"{(time.monotonic() - self.start) * 1000:7.1f} ms  launch {argv}")
+
 
 def macro_test(name, hold_ms):
     macro = next((m for m in read_macros() if m["name"] == name), None)

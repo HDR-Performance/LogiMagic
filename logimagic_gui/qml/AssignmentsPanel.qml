@@ -112,7 +112,8 @@ Column {
     Column {
         visible: panel.mouse && panel.tab === 0
         width: parent.width
-        spacing: 2
+        spacing: 8
+        GButton { label: "Create macro"; onClicked: backend.showMacroEditor("+new") }
         Repeater {
             model: backend.macros.filter(m => m.name.toLowerCase().indexOf(search.text.toLowerCase()) >= 0)
             delegate: Item_ {
@@ -126,7 +127,7 @@ Column {
         }
         Text {
             visible: backend.macros.length === 0
-            text: "No macros yet. Import them from G HUB with: logimagic macro import"
+            text: "No macros yet"
             color: Theme.muted; font.family: Theme.font; font.pixelSize: 12
         }
     }

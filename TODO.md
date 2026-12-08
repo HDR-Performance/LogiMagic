@@ -12,7 +12,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
        - Software animations for per-key keyboards (G515, G512): Breathing,
          Color cycle, Color wave, Starlight, as G HUB's presets and
          Animations tab. They stop on idle and resume on wake.
-4. [ ] Macro editor in the window, following G HUB's workflow: name, type
+4. [x] Macro editor in the window, following G HUB's workflow: name, type
        (No repeat, Repeat while holding, Toggle, Sequence), record keystrokes,
        text, delays, mouse clicks, standard or recorded delays; edit, delete.
        MCP tools to create and delete macros.

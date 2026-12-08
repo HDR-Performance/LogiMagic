@@ -32,7 +32,7 @@ Evidence key:
 | M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: Macros and System (mouse, scroll, DPI); Commands, Keys and Actions to do |
 | M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | PARTIAL: switch in device settings; mode read verified, switching not tried on the device |
 | M9 | Macros: No Repeat, Repeat While Holding, Toggle, Sequence (press/hold/release), standard or recorded delays | CFG; UI | PASS: engine replays G HUB timings (`macro test`) |
-| M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | TODO |
+| M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | PARTIAL: editor and library support the four playback types, key and mouse recording, text, delays, mouse clicks, app launches, editing and deletion. Offscreen recording and save/rename/delete exercised. Third-party actions and the broader System menu remain open |
 
 ## G512 (046d:c33c)
 
