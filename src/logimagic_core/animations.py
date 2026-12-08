@@ -30,7 +30,7 @@ DEFAULTS = {
     "wave": {"period": 4000, "brightness": 100, "direction": "right"},
     "starlight": {"color": "ffffff", "background": "101040", "period": 1500, "brightness": 100},
 }
-FPS = {"g515": 12, "g512": 10}  # Allow the G515 receiver time between frame commits.
+FPS = {"g515": 12, "g512": 10, "g502": 10}  # Allow the G515 receiver time between frame commits.
 
 
 def normalize(params):
@@ -232,6 +232,40 @@ class Sink8080:
             if self.dev:
                 self.dev.close()
             self.dev = self.light = None
+
+
+MOUSE_AUDIO_ZONES = {"primary": 0, "logo": 1}
+
+
+class MouseZoneSink:
+    """Stream changed colors to the G502 Primary and Logo LEDs."""
+
+    def __init__(self, opener, lock):
+        self.opener = opener
+        self.lock = lock
+        self.dev = None
+        self.light = None
+        self.zones = []
+        self.colors = {}
+
+    def send(self, frame):
+        with self.lock:
+            if self.dev is None:
+                self.dev = self.opener()
+                self.light = lighting.Lighting(self.dev)
+                self.zones = self.light.zones()
+            for zone, name, effects in self.zones:
+                key = MOUSE_AUDIO_ZONES.get(name)
+                if key is not None and key in frame and self.colors.get(key) != frame[key]:
+                    self.light.write_zone_color(zone, effects, frame[key])
+                    self.colors[key] = frame[key]
+
+    def close(self):
+        with self.lock:
+            if self.dev:
+                self.dev.close()
+            self.dev = self.light = None
+            self.colors.clear()
 
 
 class Animator:

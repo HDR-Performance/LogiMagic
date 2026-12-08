@@ -230,8 +230,8 @@ Item {
                     assignments: page.assignLayer === "gshift" ? backend.gshiftAssignments : backend.assignments
                     shiftLayer: page.assignLayer === "gshift"
                     selected: page.button
-                    primary: backend.zoneColor("primary")
-                    logo: backend.zoneColor("logo")
+                    primary: keyboard.animationColors["0"] !== undefined ? "#" + keyboard.animationColors["0"] : backend.zoneColor("primary")
+                    logo: keyboard.animationColors["1"] !== undefined ? "#" + keyboard.animationColors["1"] : backend.zoneColor("logo")
                     onButtonClicked: (b) => page.button = b
                 }
 

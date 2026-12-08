@@ -18,8 +18,9 @@ Notable changes to LogiMagic are documented here. The format follows
 
 - Native G515 Ripple with a selectable color in LIGHTSYNC Presets.
 - Two- and three-color palettes for successive G515 ripples.
-- Optional desktop playback visualizer for G512 and G515 with Headroom,
+- Optional desktop playback visualizer for G512, G515, and G502 with Headroom,
   Spectrum, Thermal, and Monochrome styles and customizable palettes.
+- Optional steady base color for Audio Visualizer and G515 Ripple.
 - Python wheel and source distribution, Linux CI, release verification
   scripts, and optional udev and systemd integration files.
 - A sanitized HID++ framing fixture and a non-root CLI smoke check.

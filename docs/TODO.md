@@ -49,8 +49,12 @@ Worked in order. Items 2-6 run in parallel on separate branches
       display styles, custom palettes, and brightness. Verify the controls
       offscreen. Synthetic playback produced the expected three Spectrum
       zones in hardware commits on both keyboards.
-- [ ] Observe all Audio Visualizer styles on both keyboards with the camera,
-      including G515 idle and wake while playback continues.
+- [x] Add G502 Primary and Logo support and an optional base color for Audio
+      Visualizer and G515 Ripple. Live music produced changing Spectrum frames
+      with the base on and off on every device. Camera footage showed the G515,
+      part of the G512, and the mouse logo responding.
+- [ ] Observe the remaining Audio Visualizer styles and check G515 idle and
+      wake while playback continues.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
       The user still sees issues after the frame pacing and busy-retry fix.
       Effects reportedly freeze on a static frame after changing either the

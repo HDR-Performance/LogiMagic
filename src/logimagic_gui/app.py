@@ -408,15 +408,15 @@ class Backend(QObject):
     def lightAnimation(self):
         """The effect the keyboard canvas should animate, or None for still colours.
         Software animations and the G512's hardware cycle and breathing both animate."""
-        if not self._light["per_key"]:
-            return None
         state = self._light.get("state", {})
         if state.get("mode") == "animation":
             return state.get("animation")
+        if not self._light["per_key"]:
+            return None
         if state.get("mode") == "freestyle":
             return None
         effect = state.get("zones", {}).get("all") or {}
-        if effect.get("color") == "ripple" and effect.get("palette"):
+        if effect.get("color") == "ripple" and (effect.get("palette") or effect.get("base_color")):
             return {"effect": "ripple"}
         if effect.get("color") == "breathing":
             return {
@@ -449,6 +449,7 @@ class Backend(QObject):
                 "effect": color,
                 "color": effect.get("rgb", ""),
                 "palette": effect.get("palette", []),
+                "base_color": effect.get("base_color", ""),
                 "period": effect.get("period", 0),
                 "brightness": effect.get("brightness", 100),
             }
@@ -591,12 +592,14 @@ class Backend(QObject):
 
         threading.Thread(target=work, daemon=True).start()
 
-    @Slot(str, "QVariantList")
-    def applyRipple(self, zone, colors):
+    @Slot(str, "QVariantList", str)
+    def applyRipple(self, zone, colors, background):
         """Apply the selected stock, single-color, or multicolor G515 Ripple."""
         if self._light["device"] != "g515":
             return
         preset = {"color": "ripple"}
+        if background:
+            preset["base_color"] = background
         if len(colors) == 1:
             preset["rgb"] = colors[0]
         elif colors:
@@ -632,8 +635,8 @@ class Backend(QObject):
             },
         )
 
-    @Slot(str, "QVariantList", int)
-    def applyAudio(self, style, colors, brightness):
+    @Slot(str, "QVariantList", int, str)
+    def applyAudio(self, style, colors, brightness, background):
         """Start the selected playback visualizer for the open keyboard."""
         device = self._light["device"]
         params = {
@@ -643,6 +646,8 @@ class Backend(QObject):
             "palette": list(colors),
             "brightness": brightness,
         }
+        if background:
+            params["base_color"] = background
         try:
             normalize_audio(params)
         except (ValueError, lighting.LightingError) as error:

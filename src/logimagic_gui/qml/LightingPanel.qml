@@ -38,7 +38,7 @@ Column {
 
     function applyRipple() {
         backend.applyRipple(ctx.zone, rippleCount === 1 ? [ctx.hex(ctx.paintColor)]
-                            : rippleColors.slice(0, rippleCount))
+                            : rippleColors.slice(0, rippleCount), rippleBase.value)
     }
 
     function selectPreset(effect) {
@@ -59,9 +59,12 @@ Column {
 
     function loadSaved() {
         const saved = backend.lightEffect
+        audioBase.load(saved.effect === "audio" ? saved.base_color : "")
+        rippleBase.load(saved.effect === "ripple" ? saved.base_color : "")
+        if (ctx.isMouse) animation = "audio"
         if (saved.effect !== "audio") {
             selectAudioStyle(1)
-            if (audioSelected) animation = "breathing"
+            if (audioSelected && !ctx.isMouse) animation = "breathing"
             if (!saved.software) animationBrightness.value = 100
         }
         if (saved.effect === "freestyle") {
@@ -109,7 +112,7 @@ Column {
         spacing: 20
         TabText { text: "Presets"; active: ctx.lightTab === 0; onClicked: ctx.lightTab = 0 }
         TabText { text: "Freestyle"; visible: backend.perKey; active: ctx.lightTab === 1; onClicked: ctx.lightTab = 1 }
-        TabText { text: "Animations"; visible: backend.perKey; active: ctx.lightTab === 2; onClicked: ctx.lightTab = 2 }
+        TabText { text: "Animations"; visible: backend.perKey || ctx.isMouse; active: ctx.lightTab === 2; onClicked: ctx.lightTab = 2 }
     }
 
     // -- presets --
@@ -202,10 +205,11 @@ Column {
                     }
                 }
             }
+            BaseColorControl { id: rippleBase }
             GButton {
                 label: "Apply Ripple"
-                enabled: panel.rippleCount < 2
-                         || panel.rippleColors.slice(0, panel.rippleCount).every(c => /^[0-9a-fA-F]{6}$/.test(c))
+                enabled: rippleBase.valid && (panel.rippleCount < 2
+                         || panel.rippleColors.slice(0, panel.rippleCount).every(c => /^[0-9a-fA-F]{6}$/.test(c)))
                 onClicked: panel.applyRipple()
             }
         }
@@ -247,7 +251,7 @@ Column {
             width: parent.width
             spacing: 8
             Repeater {
-                model: [["breathing", "Breathing", 4000], ["cycle", "Color cycle", 8000],
+                model: ctx.isMouse ? [["audio", "Audio Visualizer"]] : [["breathing", "Breathing", 4000], ["cycle", "Color cycle", 8000],
                         ["wave", "Color wave", 4000], ["starlight", "Starlight", 1500],
                         ["audio", "Audio Visualizer"]]
                 delegate: Chip {
@@ -335,6 +339,7 @@ Column {
                 }
             }
         }
+        BaseColorControl { id: audioBase; visible: panel.audioSelected }
         SectionLabel { visible: !panel.audioSelected; text: "Period  " + animationPeriod.value + " ms" }
         Slider {
             id: animationPeriod
@@ -347,12 +352,12 @@ Column {
         GButton {
             label: panel.audioSelected ? "Start visualizer" : "Start animation"
             enabled: panel.audioSelected
-                     ? panel.audioColors.slice(0, panel.audioColorCount).every(c => /^[0-9a-fA-F]{6}$/.test(c))
+                     ? audioBase.valid && panel.audioColors.slice(0, panel.audioColorCount).every(c => /^[0-9a-fA-F]{6}$/.test(c))
                      : panel.animation !== "starlight" || backgroundHex.acceptableInput
             onClicked: {
                 if (panel.audioSelected) {
                     backend.applyAudio(panel.audioStyle.key, panel.audioColors.slice(0, panel.audioColorCount),
-                                       animationBrightness.value)
+                                       animationBrightness.value, audioBase.value)
                 } else {
                     backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
                                            animationPeriod.value, animationBrightness.value, panel.direction)

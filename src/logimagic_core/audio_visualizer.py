@@ -6,6 +6,7 @@ import struct
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .color_layers import base_color, over_base
 from .hal.playback_audio import SAMPLE_RATE
 from .protocol.lighting import parse_color
 from .ripple import RippleKey
@@ -45,7 +46,10 @@ def normalize_audio(params: dict[str, Any]) -> dict[str, Any]:
     brightness = int(params.get("brightness", 100))
     if not 1 <= brightness <= 100:
         raise ValueError("Brightness must be 1–100")
-    return {"effect": "audio", "style": style, "palette": [color.hex() for color in colors], "brightness": brightness}
+    spec = {"effect": "audio", "style": style, "palette": [color.hex() for color in colors], "brightness": brightness}
+    if params.get("base_color"):
+        spec["base_color"] = base_color(params["base_color"]).hex()
+    return spec
 
 
 def _spectrum(samples: list[float]) -> list[float]:
@@ -68,13 +72,20 @@ class AudioAnimation:
     """Paint volume, frequency bands, or energy from a live monitor stream."""
 
     def __init__(
-        self, spec: dict[str, Any], keys: Iterable[RippleKey], read_pcm: Callable[[], bytes], extra: Iterable[int] = ()
+        self,
+        spec: dict[str, Any],
+        keys: Iterable[RippleKey],
+        read_pcm: Callable[[], bytes],
+        extra: Iterable[int] = (),
+        two_zones: bool = False,
     ) -> None:
         self.spec = spec
         self.read_pcm = read_pcm
         self.palette = [bytes.fromhex(color) for color in spec["palette"]]
         self.gain = spec["brightness"] / 100
         self.style = spec["style"]
+        self.base = bytes(round(channel * self.gain) for channel in base_color(spec.get("base_color", "")))
+        self.two_zones = two_zones
         positions = {k["usage"]: k["x"] + k["w"] / 2 for k in keys}
         width = max(positions.values(), default=0) + 0.1
         self.zones = {key: min(2, int(x * 3 / width)) for key, x in positions.items()}
@@ -96,10 +107,10 @@ class AudioAnimation:
             self.last_audio = elapsed
         samples = self.window
         if not samples or elapsed - self.last_audio > 0.15:
-            return dict.fromkeys(self.zones, bytes(3))
+            return dict.fromkeys(self.zones, self.base)
         rms = math.sqrt(sum(s * s for s in samples) / len(samples))
         if rms < 0.001:
-            return dict.fromkeys(self.zones, bytes(3))
+            return dict.fromkeys(self.zones, self.base)
         level = min(1.0, math.sqrt(rms * 4))
         if self.style == "spectrum":
             colors = [self._color(i, energy) for i, energy in enumerate(_spectrum(samples))]
@@ -110,4 +121,10 @@ class AudioAnimation:
             colors = [self._color(2 if level > 0.8 else 1 if level > 0.35 else 0, level)] * 3
         else:
             colors = [self._color(0, level)] * 3
-        return {key: colors[zone] for key, zone in self.zones.items()}
+        if self.two_zones and self.style == "spectrum":
+            colors = [
+                bytes(max(a, b) for a, b in zip(colors[0], colors[1])),
+                colors[1],
+                bytes(max(a, b) for a, b in zip(colors[1], colors[2])),
+            ]
+        return {key: over_base(colors[zone], self.base) for key, zone in self.zones.items()}

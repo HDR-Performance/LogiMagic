@@ -22,3 +22,13 @@ class RippleTest(unittest.TestCase):
         self.assertEqual(ripple.frame(2)[4], green)
         self.assertEqual(ripple.frame(4)[4], blue)
         self.assertEqual(ripple.frame(6)[4], red)
+
+    def test_base_is_visible_between_waves(self) -> None:
+        key = {"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}
+        presses = iter([[], [4], []])
+        red = bytes.fromhex("ff0000")
+        base = bytes.fromhex("203060")
+        ripple = RippleAnimation([key], [red], lambda: next(presses), base)
+        self.assertEqual(ripple.frame(0)[4], base)
+        self.assertEqual(ripple.frame(0.5)[4], red)
+        self.assertEqual(ripple.frame(2)[4], base)

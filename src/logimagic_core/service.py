@@ -33,6 +33,7 @@ from . import (
     profiles,
 )
 from .audio_visualizer import AudioAnimation, normalize_audio
+from .color_layers import base_color
 from .config import DEVICES, config_dir
 from .config import socket_path as socket_path
 from .hal.g515_keys import RippleInput
@@ -282,7 +283,13 @@ class Service:
             if animator:
                 frame = animator.last_frame
             elif state["animation"].get("effect") == "audio":
-                frame = {key["usage"]: bytes(3) for key in layouts.layout(name)}
+                base = base_color(state["animation"].get("base_color", ""))
+                keys = (
+                    animations.MOUSE_AUDIO_ZONES.values()
+                    if name == "g502"
+                    else (key["usage"] for key in layouts.layout(name))
+                )
+                frame = dict.fromkeys(keys, base)
             else:
                 frame = animations.Animation(animations.normalize(state["animation"]), layouts.layout(name)).frame(0.0)
             return {str(k): v.hex() for k, v in frame.items()}
@@ -296,11 +303,11 @@ class Service:
         color = effect.get("color", "")
         if color == "breathing" and name == "g515":
             color = effect.get("rgb") or "ffffff"
-        if color == "ripple" and effect.get("palette"):
+        if color == "ripple" and (effect.get("palette") or effect.get("base_color")):
             animator = self.animators.get(name)
             if animator:
                 return {str(key): rgb.hex() for key, rgb in animator.last_frame.items()}
-            color = "000000"
+            color = effect.get("base_color") or "000000"
         if color == "off":
             color = "000000"
         if len(color) != 6 or color == "ripple":
@@ -427,16 +434,29 @@ class Service:
         def opener():
             return self._open_light(name, sw_id=ANIMATION_SW_ID)
 
-        sink = (animations.Sink8081 if name == "g515" else animations.Sink8080)(opener, self.light_locks[name])
+        sink = {
+            "g515": animations.Sink8081,
+            "g512": animations.Sink8080,
+            "g502": animations.MouseZoneSink,
+        }[name](opener, self.light_locks[name])
         extra = sink.keys() if isinstance(sink, animations.Sink8080) else ()
         if spec["effect"] == "ripple":
             activity = RippleInput()
             animation = RippleAnimation(
-                layouts.layout(name), [bytes.fromhex(color) for color in spec["palette"]], activity.presses
+                layouts.layout(name),
+                [bytes.fromhex(color) for color in spec["palette"]],
+                activity.presses,
+                base_color(spec.get("base_color", "")),
             )
         elif spec["effect"] == "audio":
             activity = PlaybackAudio()
-            animation = AudioAnimation(spec, layouts.layout(name), activity.samples, extra)
+            mouse = name == "g502"
+            keys = (
+                [dict(usage=usage, x=usage * 2, y=0, w=1, h=1) for usage in animations.MOUSE_AUDIO_ZONES.values()]
+                if mouse
+                else layouts.layout(name)
+            )
+            animation = AudioAnimation(spec, keys, activity.samples, extra, two_zones=mouse)
         else:
             activity = KeyboardActivity(DEVICES[name][0]) if name == "g512" else None
             animation = animations.Animation(spec, layouts.layout(name), extra)
@@ -969,9 +989,15 @@ class Service:
                 if any(len(rgb) != 3 for rgb in colors):
                     raise ValueError("Ripple palette colors must contain three RGB bytes")
                 palette = [rgb.hex() for rgb in colors]
+            background = params.get("base_color", "")
+            if background and (name != "g515" or color != "ripple" or zone not in ("all", "primary")):
+                raise ValueError("A Ripple base color requires the G515")
+            if background:
+                background = base_color(background).hex()
             self._stop_animation(name)
-            if palette:
-                self._start_animation(name, {"effect": "ripple", "palette": palette})
+            if palette or background:
+                colors = palette or [lighting.parse_color(params.get("rgb") or "ffffff").hex()]
+                self._start_animation(name, {"effect": "ripple", "palette": colors, "base_color": background})
             else:
                 with self.light_locks[name], self._open_light(name) as dev:
                     light = lighting.Lighting(dev)
@@ -1001,6 +1027,8 @@ class Service:
                 effect = {k: params[k] for k in ("color", "rgb", "period", "brightness") if k in params}
                 if palette:
                     effect["palette"] = palette
+                if background:
+                    effect["base_color"] = background
                 zones = state.setdefault("zones", {})
                 if zone == "all":
                     zones.clear()
@@ -1100,8 +1128,8 @@ class Service:
         (color), cycle, wave (direction), starlight (color, background)."""
         with self.lighting_write_lock:
             name = params["device"]
-            if name not in layouts.LAYOUTS:
-                raise ValueError("software effects run on the per-key keyboards (g512, g515)")
+            if name not in layouts.LAYOUTS and (name != "g502" or params.get("effect") != "audio"):
+                raise ValueError("Only Audio Visualizer is supported on the G502")
             spec = normalize_audio(params) if params.get("effect") == "audio" else animations.normalize(params)
             animator = self.animators.get(name)
             if animator and animator.animation.spec["effect"] not in ("audio", "ripple") and spec["effect"] != "audio":

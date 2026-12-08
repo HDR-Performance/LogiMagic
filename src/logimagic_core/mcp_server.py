@@ -44,6 +44,7 @@ TOOLS = [
             "color": {"type": "string"},
             "zone": {"type": "string", "default": "all"},
             "rgb": {"type": "string", "description": "Breathing or single-color G515 Ripple, RRGGBB"},
+            "base_color": {"type": "string", "description": "Optional RGB base color in RRGGBB"},
             "palette": {
                 "type": "array",
                 "items": {"type": "string", "pattern": "^[0-9a-fA-F]{6}$"},
@@ -62,15 +63,17 @@ TOOLS = [
         "Software lighting animation on a per-key keyboard, saved and kept until another colour or "
         "key frame is set. Effects: breathing (color), cycle, wave (direction right/left/down/up/out/in), "
         "starlight (color = stars, background). period is the loop or twinkle time in ms (300-60000), "
-        "brightness 1-100. Audio uses the default playback output and takes a style and RGB palette.",
+        "brightness 1-100. Audio uses the default playback output and takes a style and RGB palette. "
+        "Audio also supports the G502 Primary and Logo zones.",
         {
-            "device": {"type": "string", "enum": ["g512", "g515"]},
+            "device": DEVICE,
             "effect": {"type": "string", "enum": ["breathing", "cycle", "wave", "starlight", "audio"]},
             "color": {"type": "string"},
             "background": {"type": "string"},
             "period": {"type": "integer"},
             "brightness": {"type": "integer", "default": 100},
             "style": {"type": "string", "enum": ["headroom", "spectrum", "thermal", "mono"]},
+            "base_color": {"type": "string", "description": "Optional RGB base color in RRGGBB"},
             "palette": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3},
             "direction": {"type": "string", "enum": ["right", "left", "down", "up", "out", "in"]},
         },

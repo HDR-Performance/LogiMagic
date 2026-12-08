@@ -250,6 +250,10 @@ class Lighting:
         for z, _name, effects in self._select(zone):
             self._set_effect(z, effects, EFFECT_FIXED, color + bytes([RAMP]))
 
+    def write_zone_color(self, zone, effects, color):
+        """Write a fixed RGB value using a cached zone effect inventory."""
+        self._set_effect(zone, effects, EFFECT_FIXED, color + bytes([RAMP]))
+
     def off(self, zone="all"):
         if self.key_v2_feature:
             self._keys_8081({}, b"\x00\x00\x00")

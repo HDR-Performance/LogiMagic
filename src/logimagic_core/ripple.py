@@ -5,6 +5,8 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from typing import TypedDict
 
+from .color_layers import over_base
+
 
 class RippleKey(TypedDict):
     usage: int
@@ -17,10 +19,13 @@ class RippleKey(TypedDict):
 class RippleAnimation:
     """Assign each new press the next palette color and draw its wave."""
 
-    def __init__(self, keys: Iterable[RippleKey], palette: list[bytes], presses: Callable[[], list[int]]) -> None:
+    def __init__(
+        self, keys: Iterable[RippleKey], palette: list[bytes], presses: Callable[[], list[int]], base: bytes = bytes(3)
+    ) -> None:
         self.spec = {"effect": "ripple"}
         self.positions = {k["usage"]: (k["x"] + k["w"] / 2, k["y"] + k["h"] / 2) for k in keys}
         self.palette = palette
+        self.base = base
         self.presses = presses
         self.next_color = 0
         self.waves: deque[tuple[float, float, float, bytes]] = deque(maxlen=16)
@@ -44,5 +49,5 @@ class RippleAnimation:
                 distance = math.hypot(x - origin_x, y - origin_y)
                 strength = max(0.0, 1.0 - abs(distance - radius) / 2.2) * (1 - age / 1.1)
                 rgb = [max(prior, round(channel * strength)) for prior, channel in zip(rgb, color)]
-            frame[usage] = bytes(rgb)
+            frame[usage] = over_base(bytes(rgb), self.base)
         return frame

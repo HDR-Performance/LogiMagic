@@ -151,14 +151,19 @@ open.
     The G515 Ripple preset supports Stock, one custom color, and palettes
     of two or three colors. In a palette, each keypress starts a ripple in
     the next color. Multicolor mode uses the paired G515 keyboard report
-    interface for local lighting triggers.
-    On both keyboards, choose **Animations → Audio Visualizer** and press
+    interface for local lighting triggers. Enable **Base color** for a
+    steady color between ripples. A base color uses the software Ripple
+    renderer, including when Stock or one custom ripple color is selected.
+    On the G512, G515, or G502, choose **Animations → Audio Visualizer** and press
     **Start visualizer** to react to the default playback output. **Headroom**
     shows normal, strong, and near-full-scale signal levels. **Spectrum**
-    lights the left, center, and right for bass, mids, and highs.
+    lights the keyboard from left to right for bass, mids, and highs. On the
+    G502, bass lights Primary, treble lights Logo, and mids contribute to both.
     **Thermal** maps quiet-to-loud energy to a heat palette.
-    Choose one to three colors, or one color in **Monochrome**. Silent
-    output leaves the keys dark. Selecting another effect stops monitoring.
+    Choose one to three effect colors, or one color in **Monochrome**.
+    Enable **Base color** for one steady color in the background. When it is
+    off, silent output leaves the LEDs dark. Selecting another effect stops
+    monitoring for that device.
     The visualizer uses `pactl` and `parec` with PulseAudio or PipeWire's Pulse server.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are

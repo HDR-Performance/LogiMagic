@@ -68,3 +68,16 @@ class AudioVisualizerTest(unittest.TestCase):
                     pixel = effect.frame(0)[4]
                     self.assertGreater(pixel[expected], 0)
                     self.assertEqual(sum(bool(channel) for channel in pixel), 1)
+
+    def test_silence_shows_base_when_enabled(self) -> None:
+        spec = normalize_audio({"style": "mono", "base_color": "#204080", "brightness": 50})
+        effect = AudioAnimation(spec, KEYS, lambda: bytes(2048))
+        self.assertEqual(effect.frame(0), dict.fromkeys(DARK, bytes.fromhex("102040")))
+
+    def test_mouse_spectrum_shows_midrange_on_both_zones(self) -> None:
+        samples = [round(8192 * math.sin(sample * 2 * math.pi * 719 / SAMPLE_RATE)) for sample in range(1024)]
+        block = struct.pack("<1024h", *samples)
+        effect = AudioAnimation(normalize_audio({}), [KEYS[0], KEYS[2]], lambda: block, two_zones=True)
+        frame = effect.frame(0)
+        self.assertEqual(frame[4], frame[6])
+        self.assertGreater(frame[4][1], 150)
