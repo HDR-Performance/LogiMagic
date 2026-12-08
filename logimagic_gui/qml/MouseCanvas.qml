@@ -18,19 +18,19 @@ Item {
     // Button hot spots in drawing units (MouseArt: top 240 × 420, side 420 × 220),
     // and which side of the drawing each callout sits on.
     readonly property var topButtons: [
-        { id: "G1", x: 72, y: 30, w: 40, h: 148, side: "left" },
-        { id: "G2", x: 130, y: 30, w: 50, h: 148, side: "right" },
-        { id: "G3", x: 111, y: 48, w: 18, h: 58, side: "right" },
-        { id: "G11", x: 98, y: 68, w: 10, h: 18, side: "left" },
-        { id: "G10", x: 132, y: 68, w: 10, h: 18, side: "right" },
-        { id: "G9", x: 112, y: 110, w: 16, h: 16, side: "right" },
-        { id: "G8", x: 57, y: 58, w: 14, h: 42, side: "left" },
-        { id: "G7", x: 57, y: 103, w: 14, h: 42, side: "left" }
+        { id: "G1", x: 72, y: 75, w: 36, h: 120, side: "left" },
+        { id: "G2", x: 158, y: 61, w: 42, h: 126, side: "right" },
+        { id: "G3", x: 118, y: 92, w: 27, h: 62, side: "right" },
+        { id: "G11", x: 105, y: 111, w: 12, h: 19, side: "left" },
+        { id: "G10", x: 146, y: 111, w: 12, h: 19, side: "right" },
+        { id: "G9", x: 123, y: 185, w: 22, h: 21, side: "right" },
+        { id: "G8", x: 46, y: 103, w: 17, h: 41, side: "left" },
+        { id: "G7", x: 43, y: 149, w: 20, h: 44, side: "left" }
     ]
     readonly property var sideButtons: [
-        { id: "G5", x: 138, y: 97, w: 68, h: 26, side: "left" },
-        { id: "G4", x: 206, y: 97, w: 70, h: 26, side: "right" },
-        { id: "G6", x: 91, y: 114, w: 32, h: 34, side: "left" }
+        { id: "G5", x: 149, y: 112, w: 55, h: 23, side: "left" },
+        { id: "G4", x: 209, y: 113, w: 54, h: 21, side: "right" },
+        { id: "G6", x: 93, y: 129, w: 45, h: 32, side: "left" }
     ]
     readonly property var buttons: view === 1 ? topButtons : sideButtons
     readonly property real dw: view === 1 ? 240 : 420
