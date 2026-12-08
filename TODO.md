@@ -25,7 +25,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
        lighting, assignments and DPI; switch automatically on the focused
        Hyprland window; profile selector in the top bar; MCP tools.
 8. [ ] Merge, test every screen offscreen, update README and CLONE_SPEC,
-       push.
+       push. Game Mode merged and rendered offscreen. Items 3–6 are pending.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 

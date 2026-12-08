@@ -69,6 +69,6 @@ Evidence key:
 | A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | TODO |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |
-| A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen |
+| A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen after merging G512 Game Mode |
 | A7 | MCP settings inside LogiMagic (LogiMagic-only) | — | PASS: access switch, commands to copy, connection test, client list, tool list |
 | A8 | Device firmware shown | UI settings; feature 0003 | PASS: all three devices |
