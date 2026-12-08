@@ -46,9 +46,10 @@ def find_hidpp_node(vendor=0x046D, product=None):
 
 
 class Device:
-    def __init__(self, path, index=0xFF):
+    def __init__(self, path, index=0xFF, sw_id=SW_ID):
         self.path = path
         self.index = index
+        self.sw_id = sw_id
         self.fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
         self.short_reports = True
         try:
@@ -71,7 +72,7 @@ class Device:
 
     def _write(self, feature_index, function, params, long=False):
         long = long or not self.short_reports or len(params) > SHORT_LEN - 4
-        header = bytes([LONG if long else SHORT, self.index, feature_index, (function << 4) | SW_ID])
+        header = bytes([LONG if long else SHORT, self.index, feature_index, (function << 4) | self.sw_id])
         os.write(self.fd, (header + bytes(params)).ljust(LONG_LEN if long else SHORT_LEN, b"\x00"))
 
     def read(self, timeout=1.0):
@@ -89,7 +90,7 @@ class Device:
                 continue
             if data[2] == 0xFF and data[3] == feature_index:  # HID++ 2.0 error
                 raise HidppError(f"feature {feature_index:#x} fn {function}: error {data[5]:#x}")
-            if data[2] == feature_index and data[3] == ((function << 4) | SW_ID):
+            if data[2] == feature_index and data[3] == ((function << 4) | self.sw_id):
                 return data[4:]
             if data[3] & 0x0F == 0:  # notification, keep for the caller
                 self.notifications.append(data)

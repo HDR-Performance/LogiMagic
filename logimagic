@@ -283,6 +283,14 @@ def run(dry_run, seconds):
     stop = []
     signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
     output = PrintOutput() if dry_run else VirtualInput()
+    real_emit, clicks = output.emit, [0]
+
+    def counting_emit(code, value):
+        if value:
+            clicks[0] += 1
+        real_emit(code, value)
+    output.emit = counting_emit
+    started = time.monotonic()
     players = {int(b[1:]): macros.Player(library[name], output) for b, name in bindings.items()}
     try:
         with open_mouse() as dev, buttons.ButtonSpy(dev) as spy:
@@ -292,8 +300,14 @@ def run(dry_run, seconds):
             while not stop and (end is None or time.monotonic() < end):
                 for button, pressed in spy.changes():
                     if button in players:
-                        print(f"G{button} {'pressed' if pressed else 'released'}", file=sys.stderr, flush=True)
-                        (players[button].press if pressed else players[button].release)()
+                        if pressed:
+                            clicks[0], started = 0, time.monotonic()
+                            players[button].press()
+                        else:
+                            players[button].release()
+                            held = time.monotonic() - started
+                            print(f"G{button}: held {held:.2f} s, sent {clicks[0]} presses",
+                                  file=sys.stderr, flush=True)
     except KeyboardInterrupt:
         pass
     finally:
@@ -329,6 +343,12 @@ def main():
     p = commands.add_parser("run", help="play bound macros when their buttons are pressed")
     p.add_argument("--dry-run", action="store_true", help="print macro output instead of clicking")
     p.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = until Ctrl+C)")
+    p = commands.add_parser("service", help="run the background service (devices, macros, bindings)")
+    p.add_argument("--allow-test-input", type=float, default=0, metavar="SECONDS",
+                   help="let clients send test input for this long (the Macro Dev switch)")
+    commands.add_parser("mcp", help="MCP server on stdio; forwards to the running service")
+    p = commands.add_parser("allow-input", help="allow test input through the service for N seconds (0 = off)")
+    p.add_argument("seconds", type=float, nargs="?", default=600)
     m = commands.add_parser("macro", help="manage macros").add_subparsers(dest="action", required=True)
     p = m.add_parser("import", help="import macros from a G HUB settings JSON export")
     p.add_argument("path")
@@ -351,6 +371,18 @@ def main():
     except (lighting.LightingError, hidpp.HidppError) as error:
         print(f"logimagic: {error}", file=sys.stderr)
         return 1
+    if args.command == "service":
+        from logimagic_core import service
+        service.serve(args.allow_test_input)
+        return 0
+    if args.command == "mcp":
+        from logimagic_core import mcp_server
+        mcp_server.main()
+        return 0
+    if args.command == "allow-input":
+        from logimagic_core import service
+        print(json.dumps(service.Client().call("allow_input", {"seconds": args.seconds})))
+        return 0
     if args.command == "bind":
         return bind(args.button, args.macro)
     if args.command == "run":

@@ -85,6 +85,35 @@ Bind a macro to a G502 button (G3 to G11) and run it:
 restores it when it exits. Only one LogiMagic process can use the buttons
 at a time.
 
+## Service and MCP (for testing with an agent)
+
+`logimagic service` runs in the background. It owns the devices, plays
+macros and runs button bindings. It accepts commands on a socket only your
+user can open (`$XDG_RUNTIME_DIR/logimagic.sock`) and keeps an event log:
+physical button presses, every key and click a macro sends, test-pad input
+and lighting changes.
+
+`logimagic mcp` is an MCP server on stdio that forwards to the service, so
+any MCP client on this computer can attach. It never listens on the network.
+For Claude Code:
+
+```sh
+claude mcp add logimagic -- /path/to/logimagic mcp
+```
+
+Tools: `status`, `list_macros`, `run_macro`, `type_text`, `send_click`,
+`get_events`, `start_bindings`, `stop_bindings` and `set_color`.
+
+Anything that types or clicks needs **test input** switched on, and only you
+can do that, from the LogiMagic window or with `logimagic allow-input 600`.
+An MCP client can't switch it on. It turns off by itself after the time you
+give (10 minutes by default). Input goes to the focused window, so click
+into the Macro Dev test pad first.
+
+Smoke check: start `logimagic service`. Through `logimagic mcp`, the
+`status` tool lists the devices, and `run_macro` fails with "test input is
+off".
+
 ## License
 
 [MIT](LICENSE).
