@@ -9,23 +9,58 @@ Column {
     spacing: 18
 
     readonly property var effectsForZone: {
-        var ids = []
-        for (var i = 0; i < backend.lightZones.length; i++) {
-            var z = backend.lightZones[i]
-            if (ctx.zone === "all" || z.name === ctx.zone) ids = ids.concat(z.effects)
-        }
-        return ids
+        const zones = backend.lightZones.filter(z => ctx.zone === "all" || z.name === ctx.zone)
+        return zones.length ? zones[0].effects.filter(id => zones.every(z => z.effects.includes(id))) : []
     }
+    readonly property bool softwarePresets: backend.perKey && ctx.device === "g515"
+    property string animation: "breathing"
+    property color starBackground: "#101040"
+    property string direction: "right"
+
+    function selectPreset(effect) {
+        if (ctx.effect !== effect && effect !== "fixed" && effect !== "off")
+            periodSlider.value = effect === "cycle" ? 8000 : 4000
+        ctx.effect = effect
+        applyPreset()
+    }
+
     function applyPreset() {
-        if (ctx.effect === "off") backend.applyEffect(ctx.zone, "off", "", 0, 0)
-        else if (ctx.effect === "cycle") backend.applyEffect(ctx.zone, "cycle", "", periodSlider.value, brightSlider.value)
-        else backend.applyEffect(ctx.zone, "fixed", ctx.hex(ctx.paintColor), 0, 0)
+        backend.applyEffect(ctx.zone, ctx.effect, ctx.hex(ctx.paintColor),
+                            periodSlider.value, brightSlider.value)
+    }
+
+    function loadSaved() {
+        const saved = backend.lightEffect
+        if (saved.effect === "freestyle") {
+            ctx.lightTab = 1
+            return
+        }
+        if (saved.software && (ctx.device === "g512" || saved.effect === "wave" || saved.effect === "starlight")) {
+            animation = saved.effect
+            animationPeriod.value = saved.period
+            animationBrightness.value = saved.brightness
+            if (saved.direction) direction = saved.direction
+            if (saved.background) starBackground = "#" + saved.background
+            ctx.lightTab = 2
+        } else {
+            ctx.effect = saved.effect || "fixed"
+            periodSlider.value = saved.period || (ctx.effect === "cycle" ? 8000 : 4000)
+            brightSlider.value = saved.brightness || 100
+        }
+        if (saved.color) ctx.paintColor = "#" + saved.color
+    }
+
+    Component.onCompleted: loadSaved()
+    Connections {
+        target: backend
+        function onLightingLoaded() { panel.loadSaved() }
     }
 
     Row {
-        spacing: 24
+        spacing: 20
         TabText { text: "Presets"; active: ctx.lightTab === 0; onClicked: ctx.lightTab = 0 }
         TabText { text: "Freestyle"; visible: backend.perKey; active: ctx.lightTab === 1; onClicked: ctx.lightTab = 1 }
+        TabText { text: "Animations"; visible: backend.perKey; active: ctx.lightTab === 2; onClicked: ctx.lightTab = 2 }
     }
 
     // -- presets --
@@ -52,37 +87,42 @@ Column {
         SectionLabel { text: "Effect" }
         Flow {
             width: parent.width; spacing: 8
-            Chip { label: "Fixed"; on: ctx.effect === "fixed"; onClicked: { ctx.effect = "fixed"; panel.applyPreset() } }
+            Chip { label: "Fixed"; on: ctx.effect === "fixed"; onClicked: panel.selectPreset("fixed") }
             Chip {
                 label: "Cycle"; on: ctx.effect === "cycle"
-                visible: panel.effectsForZone.indexOf(3) >= 0
-                onClicked: { ctx.effect = "cycle"; panel.applyPreset() }
+                visible: panel.softwarePresets || panel.effectsForZone.includes(3)
+                onClicked: panel.selectPreset("cycle")
             }
-            Chip { label: "Off"; on: ctx.effect === "off"; onClicked: { ctx.effect = "off"; panel.applyPreset() } }
+            Chip {
+                label: "Breathing"; on: ctx.effect === "breathing"
+                visible: panel.softwarePresets || panel.effectsForZone.includes(10)
+                onClicked: panel.selectPreset("breathing")
+            }
+            Chip { label: "Off"; on: ctx.effect === "off"; onClicked: panel.selectPreset("off") }
         }
         ColorPicker {
             theme: Theme
-            visible: ctx.effect === "fixed"
+            visible: ctx.effect === "fixed" || ctx.effect === "breathing"
             color: ctx.paintColor
             onPicked: (value) => { ctx.paintColor = value; panel.applyPreset() }
         }
         Column {
-            visible: ctx.effect === "cycle"
+            visible: ctx.effect === "cycle" || ctx.effect === "breathing"
             width: parent.width
             spacing: 6
             SectionLabel { text: "Effect rate  " + periodSlider.value + " ms" }
             Slider {
                 id: periodSlider
                 width: parent.width
-                from: 1000; to: 20000; stepSize: 500; value: 8000
-                onMoved: panel.applyPreset()
+                from: 500; to: 60000; stepSize: 100; value: 4000
+                onPressedChanged: if (!pressed && visible) panel.applyPreset()
             }
             SectionLabel { text: "Effect brightness  " + brightSlider.value + "%" }
             Slider {
                 id: brightSlider
                 width: parent.width
                 from: 1; to: 100; stepSize: 1; value: 100
-                onMoved: panel.applyPreset()
+                onPressedChanged: if (!pressed && visible) panel.applyPreset()
             }
         }
         GButton {
@@ -90,6 +130,70 @@ Column {
             visible: ctx.effect === "fixed" || ctx.effect === "off"
             enabled: backend.devices.filter(device => device.connected).length > 1
             onClicked: backend.syncLighting(ctx.effect === "off" ? "off" : ctx.hex(ctx.paintColor))
+        }
+    }
+
+    Column {
+        visible: ctx.lightTab === 2
+        width: parent.width
+        spacing: 10
+
+        SectionLabel { text: "Animation" }
+        Flow {
+            width: parent.width
+            spacing: 8
+            Repeater {
+                model: [["breathing", "Breathing", 4000], ["cycle", "Color cycle", 8000],
+                        ["wave", "Color wave", 4000], ["starlight", "Starlight", 1500]]
+                delegate: Chip {
+                    required property var modelData
+                    label: modelData[1]
+                    on: panel.animation === modelData[0]
+                    onClicked: {
+                        panel.animation = modelData[0]
+                        animationPeriod.value = modelData[2]
+                    }
+                }
+            }
+        }
+        SectionLabel { visible: animationColor.visible; text: panel.animation === "starlight" ? "Star color" : "Color" }
+        ColorPicker {
+            id: animationColor
+            visible: panel.animation === "breathing" || panel.animation === "starlight"
+            theme: Theme
+            color: ctx.paintColor
+            onPicked: (value) => ctx.paintColor = value
+        }
+        Row {
+            visible: panel.animation === "starlight"
+            spacing: 8
+            SectionLabel { text: "Background color"; anchors.verticalCenter: parent.verticalCenter }
+            TextField {
+                id: backgroundHex
+                width: 96
+                text: ctx.hex(panel.starBackground)
+                validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{6}/ }
+                onEditingFinished: if (acceptableInput) panel.starBackground = "#" + text
+            }
+        }
+        SectionLabel { visible: animationDirection.visible; text: "Direction" }
+        ComboBox {
+            id: animationDirection
+            visible: panel.animation === "wave"
+            width: parent.width
+            model: ["right", "left", "down", "up", "out", "in"]
+            currentIndex: model.indexOf(panel.direction)
+            onActivated: panel.direction = currentText
+        }
+        SectionLabel { text: "Period  " + animationPeriod.value + " ms" }
+        Slider { id: animationPeriod; width: parent.width; from: 300; to: 60000; stepSize: 100; value: 4000 }
+        SectionLabel { text: "Brightness  " + animationBrightness.value + "%" }
+        Slider { id: animationBrightness; width: parent.width; from: 1; to: 100; stepSize: 1; value: 100 }
+        GButton {
+            label: "Start animation"
+            enabled: panel.animation !== "starlight" || backgroundHex.acceptableInput
+            onClicked: backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
+                                              animationPeriod.value, animationBrightness.value, panel.direction)
         }
     }
 

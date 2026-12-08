@@ -21,12 +21,13 @@ import socketserver
 import threading
 import time
 
-from . import buttons, device_settings, game_mode, hidpp, layouts, lighting, macros, profiles
+from . import animations, buttons, device_settings, game_mode, hidpp, layouts, lighting, macros, profiles
 from .uinput import EV_REL, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
 KEEPER_SW_ID = 0x0E
+ANIMATION_SW_ID = 0x07   # software lighting animations
 DPI_SW_ID = 0x09
 GAME_MODE_SW_ID = 0x0D
 
@@ -128,6 +129,9 @@ class Service:
         self.lock = threading.Lock()
         self.light_locks = {name: threading.Lock() for name in DEVICES}
         self.lighting_state = self._load_lighting()
+        self.animators = {}                     # device → animations.Animator
+        self.animators_lock = threading.Lock()
+        self.lighting_write_lock = threading.RLock()
         self.keeper_stop = threading.Event()
         self._g515_battery_sample = None
         self.settings = self._load_settings()
@@ -155,17 +159,20 @@ class Service:
             json.dump(self.lighting_state, f, indent=1)
         os.replace(tmp, self._lighting_file())
 
-    def _open_light(self, name):
+    def _open_light(self, name, sw_id=LIGHTING_SW_ID):
         product, index = DEVICES[name]
         nodes = hidpp.find_hidpp_node(product=product)
         if not nodes:
             raise LookupError(f"{name} is not connected")
-        return hidpp.Device(nodes[0], index, sw_id=LIGHTING_SW_ID)
+        return hidpp.Device(nodes[0], index, sw_id=sw_id)
 
     def restore_lighting(self):
         """Re-apply saved lighting, since devices forget it when they lose power."""
-        for name, state in self.lighting_state.items():
+        for name, state in list(self.lighting_state.items()):
             try:
+                if state.get("mode") == "animation" and state.get("animation"):
+                    self.set_effect({"device": name, **state["animation"]}, "restore")
+                    continue
                 if state.get("mode") == "freestyle" and state.get("frame"):
                     self.set_keys({"device": name, "frame": state["frame"]}, "restore")
                 for zone, effect in state.get("zones", {}).items():
@@ -176,6 +183,15 @@ class Service:
     def desired_frame(self, name):
         """The full key frame a per-key device should show, from saved state."""
         state = self.lighting_state.get(name, {})
+        if state.get("mode") == "animation" and state.get("animation"):
+            # The frame on the keys now, or the animation's first frame when it isn't running.
+            animator = self.animators.get(name)
+            if animator:
+                frame = animator.last_frame
+            else:
+                frame = animations.Animation(animations.normalize(state["animation"]),
+                                             layouts.layout(name)).frame(0.0)
+            return {str(k): v.hex() for k, v in frame.items()}
         if state.get("mode") == "freestyle" and state.get("frame"):
             frame = dict.fromkeys((str(k["usage"]) for k in layouts.layout(name)), "000000")
             frame.update(state["frame"])
@@ -190,6 +206,16 @@ class Service:
     def _reapply_8081(self, name, idle, reason, attempts=1):
         """What G HUB does on a G515 idle, wake or reconnect: take control and
         re-send the frame (half brightness when idle)."""
+        animator = self.animators.get(name)
+        if animator:
+            if not idle:
+                # Wake: the animation takes control again ([01 03 05]) and carries on;
+                # after a reconnect it selects per-key mode first.
+                animator.resume(select=reason == "reconnect")
+                self.log.add("lighting", device=name, color=f"animation resumed ({reason})", zone="keys",
+                             source="keeper")
+                return
+            animator.pause()       # idle: hold the current frame at half brightness, as G HUB does
         frame = self.desired_frame(name)
         if not frame:
             return
@@ -262,6 +288,30 @@ class Service:
             except OSError:
                 rgb_index = None
                 self.keeper_stop.wait(2)
+
+    # ----- software animations -------------------------------------------------
+    def _start_animation(self, name, spec):
+        """Run a software animation on a per-key keyboard until something else is set."""
+        def opener():
+            return self._open_light(name, sw_id=ANIMATION_SW_ID)
+        sink = (animations.Sink8081 if name == "g515" else animations.Sink8080)(opener, self.light_locks[name])
+        extra = sink.keys() if isinstance(sink, animations.Sink8080) else ()
+        animation = animations.Animation(spec, layouts.layout(name), extra)
+
+        def on_error(error):
+            self.log.add("error", where=f"animation {name}", message=str(error))
+        animator = animations.Animator(animation, sink, animations.FPS[name], on_error,
+                                       activity=animations.KeyboardActivity(DEVICES[name][0]) if name == "g512" else None)
+        with self.animators_lock:
+            self.animators[name] = animator
+        animator.start()
+
+    def _stop_animation(self, name):
+        with self.animators_lock:
+            animator = self.animators.pop(name, None)
+        if animator:
+            animator.stop()
+            self.log.add("lighting", device=name, color="animation stopped", zone="keys", source="service")
 
     # ----- settings ----------------------------------------------------------
     def _settings_file(self):
@@ -533,29 +583,42 @@ class Service:
         return {"ok": True}
 
     def set_color(self, params, client):
-        name = params["device"]
-        color, zone = params["color"], params.get("zone", "all")
-        with self.light_locks[name], self._open_light(name) as dev:
-            light = lighting.Lighting(dev)
-            if color == "off":
-                light.off(zone)
-            elif color == "cycle":
-                light.cycle(int(params.get("period", 8000)), int(params.get("brightness", 100)), zone)
-            elif color == "onboard":
-                light.release_control()
-            else:
-                light.fixed(lighting.parse_color(color), zone)
-        if client != "restore":
-            state = self.lighting_state.setdefault(name, {})
-            state["mode"] = "preset"
-            effect = {k: params[k] for k in ("color", "period", "brightness") if k in params}
-            zones = state.setdefault("zones", {})
-            if zone == "all":
-                zones.clear()
-            zones[zone] = effect
-            self._save_lighting()
-        self.log.add("lighting", device=name, color=color, zone=zone, source=client)
-        return {"ok": True}
+        """Zone effect: color is RRGGBB (fixed), off, cycle, breathing (with rgb) or onboard.
+        On the G515, which shows no zone effects, cycle and breathing run as software animations."""
+        with self.lighting_write_lock:
+            name = params["device"]
+            color, zone = params["color"], params.get("zone", "all")
+            if name == "g515" and color in ("cycle", "breathing"):
+                if zone not in ("all", "primary"):
+                    raise lighting.LightingError("G515 animations apply to the whole keyboard")
+                return self.set_effect({"device": name, "effect": color, "color": params.get("rgb"),
+                                        "period": params.get("period"), "brightness": params.get("brightness")},
+                                       client)
+            self._stop_animation(name)
+            with self.light_locks[name], self._open_light(name) as dev:
+                light = lighting.Lighting(dev)
+                if color == "off":
+                    light.off(zone)
+                elif color == "cycle":
+                    light.cycle(int(params.get("period", 8000)), int(params.get("brightness", 100)), zone)
+                elif color == "breathing":
+                    light.breathe(lighting.parse_color(params.get("rgb") or "ffffff"),
+                                  int(params.get("period", 4000)), int(params.get("brightness", 100)), zone)
+                elif color == "onboard":
+                    light.release_control()
+                else:
+                    light.fixed(lighting.parse_color(color), zone)
+            if client != "restore":
+                state = self.lighting_state.setdefault(name, {})
+                state["mode"] = "preset"
+                effect = {k: params[k] for k in ("color", "rgb", "period", "brightness") if k in params}
+                zones = state.setdefault("zones", {})
+                if zone == "all":
+                    zones.clear()
+                zones[zone] = effect
+                self._save_lighting()
+            self.log.add("lighting", device=name, color=color, zone=zone, source=client)
+            return {"ok": True}
 
     def sync_lighting(self, params, client):
         """Apply a shared fixed colour or Off to all connected devices."""
@@ -583,39 +646,60 @@ class Service:
             light = lighting.Lighting(dev)
             result["zones"] = [{"zone": z, "name": n, "effects": sorted(e)} for z, n, e in light.zones()]
             result["per_key"] = bool(light.key_feature or light.key_v2_feature)
+            result["zone_effects"] = bool(light.zone_feature)   # 8070: cycle and breathing in hardware
             if light.key_feature:
                 result["frame"] = {str(k): v.hex() for k, v in light.read_keys().items()}
         if result["per_key"]:
             result["layout"] = layouts.layout(name)
-            if not result["frame"]:
+            result["animations"] = {e: animations.DEFAULTS[e] for e in animations.EFFECTS}
+            if result["state"].get("mode") == "animation" or not result["frame"]:
                 result["frame"] = self.desired_frame(name)
         return result
 
     def set_keys(self, params, client):
         """Set a whole per-key frame: {"device": ..., "frame": {"41": "ff0000", ...}}."""
-        name = params["device"]
-        frame = {int(k): lighting.parse_color(v) for k, v in params["frame"].items()}
-        with self.light_locks[name], self._open_light(name) as dev:
-            light = lighting.Lighting(dev)
-            if light.key_feature:
-                light.off("all")
-                current = light.read_keys()
-                current.update({k: v for k, v in frame.items() if k in current})
-                light.write_frame(current)
-                frame = current
-            else:
-                # The G515 can't report its colours, so the service keeps the
-                # whole frame and always sends all of it.
-                full = {int(k): bytes.fromhex(v) for k, v in self.desired_frame(name).items()}
-                full.update(frame)
-                light.keys(full)
-                frame = full
-        if client != "restore":
-            self.lighting_state[name] = {"mode": "freestyle",
-                                         "frame": {str(k): v.hex() for k, v in frame.items()}}
-            self._save_lighting()
-        self.log.add("lighting", device=name, color=f"{len(frame)} keys", zone="keys", source=client)
-        return {"ok": True}
+        with self.lighting_write_lock:
+            name = params["device"]
+            frame = {int(k): lighting.parse_color(v) for k, v in params["frame"].items()}
+            self._stop_animation(name)
+            with self.light_locks[name], self._open_light(name) as dev:
+                light = lighting.Lighting(dev)
+                if light.key_feature:
+                    light.off("all")
+                    current = light.read_keys()
+                    current.update({k: v for k, v in frame.items() if k in current})
+                    light.write_frame(current)
+                    frame = current
+                else:
+                    # The G515 can't report its colours, so the service keeps the
+                    # whole frame and always sends all of it.
+                    full = {int(k): bytes.fromhex(v) for k, v in self.desired_frame(name).items()}
+                    full.update(frame)
+                    light.keys(full)
+                    frame = full
+            if client != "restore":
+                self.lighting_state[name] = {"mode": "freestyle",
+                                             "frame": {str(k): v.hex() for k, v in frame.items()}}
+                self._save_lighting()
+            self.log.add("lighting", device=name, color=f"{len(frame)} keys", zone="keys", source=client)
+            return {"ok": True}
+
+    def set_effect(self, params, client):
+        """Software animation on a per-key keyboard: {"device": "g515", "effect": "wave",
+        "period": 4000, "brightness": 100, "direction": "right"}. Effects: breathing
+        (color), cycle, wave (direction), starlight (color, background)."""
+        with self.lighting_write_lock:
+            name = params["device"]
+            if name not in layouts.LAYOUTS:
+                raise ValueError("software effects run on the per-key keyboards (g512, g515)")
+            spec = animations.normalize(params)
+            self._stop_animation(name)
+            self._start_animation(name, spec)
+            if client != "restore":
+                self.lighting_state[name] = {"mode": "animation", "animation": spec}
+                self._save_lighting()
+            self.log.add("lighting", device=name, color=f"animation {spec['effect']}", zone="keys", source=client)
+            return {"ok": True, **spec}
 
     # ----- settings, clients and device settings -------------------------------
     def get_settings(self, params, client):
@@ -872,6 +956,7 @@ class Service:
         "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
         "lighting_state": lighting_state, "sync_lighting": sync_lighting,
         "set_inactivity": set_inactivity,
+        "set_effect": set_effect,
         "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,
@@ -964,6 +1049,8 @@ def serve(allow_input_s=0):
     finally:
         server.service.profiles.stop.set()
         server.service.stop_bindings({}, "cli")
+        for name in list(server.service.animators):
+            server.service._stop_animation(name)
         server.service.output.close()
         server.server_close()
         os.unlink(path)

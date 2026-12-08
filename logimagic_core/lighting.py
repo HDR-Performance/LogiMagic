@@ -11,7 +11,12 @@ RGB_EFFECTS = 0x8071
 PER_KEY_LIGHTING = 0x8080
 PER_KEY_LIGHTING_V2 = 0x8081
 
-EFFECT_OFF, EFFECT_FIXED, EFFECT_CYCLE = 0x00, 0x01, 0x03
+EFFECT_OFF, EFFECT_FIXED, EFFECT_CYCLE, EFFECT_BREATHING = 0x00, 0x01, 0x03, 0x0A
+# 8070 effect IDs seen in the devices' effect lists (function 2). Names marked
+# "?" match G HUB's effect list for the device by elimination but their
+# parameters are not decoded; see hidpp-protocol-notes.md.
+EFFECT_NAMES = {0x00: "off", 0x01: "fixed", 0x03: "cycle", 0x04: "color wave?", 0x05: "unknown",
+                0x0A: "breathing", 0x0B: "ripple?"}
 ZONE_NAMES = {1: "primary", 2: "logo"}
 RAMP = 0x02  # G HUB sends this after the colour in every fixed effect
 
@@ -172,6 +177,24 @@ class Lighting:
         for z, _name, effects in self._select(zone):
             self._set_effect(z, effects, EFFECT_CYCLE, params)
 
+    def breathe(self, color, period_ms=3000, brightness=100, zone="all"):
+        """Hardware breathing (effect 0x0a) on 8070 zones. Checked on the G502 and G512:
+        params [R G B][period u16 BE][00][brightness %]."""
+        if not self.zone_feature:
+            raise LightingError("hardware breathing is only decoded for 8070 devices; "
+                                "use the software animation on per-key keyboards")
+        if not 500 <= period_ms <= 65535 or not 1 <= brightness <= 100:
+            raise LightingError("period must be 500–65535 ms and brightness 1–100")
+        params = bytes(color) + period_ms.to_bytes(2, "big") + bytes([0, brightness])
+        for z, _name, effects in self._select(zone):
+            self._set_effect(z, effects, EFFECT_BREATHING, params)
+
+    def zone_color(self, zone):
+        """The colour an 8070 zone shows right now (function 12), even mid-effect."""
+        if not self.zone_feature:
+            raise LightingError("reading the zone colour needs 8070")
+        return bytes(self.dev.request(self.zone_feature, 12, bytes([zone]))[1:4])
+
     def keys(self, colors, base=None):
         """Set per-key colours. colors maps HID usage → RGB bytes."""
         if self.key_feature:
@@ -225,6 +248,11 @@ class Lighting:
         self.take_control(idle)
         if idle:
             colors = {k: bytes(c // 2 for c in rgb) for k, rgb in colors.items()}
+        self._send_ranges(colors, None)
+
+    def send_ranges_8081(self, colors):
+        """One animation frame on an 8081 keyboard: ranges and commit only. The
+        caller takes control and selects per-key mode once, before the first frame."""
         self._send_ranges(colors, None)
 
     def _keys_8081(self, colors, base, idle=False):

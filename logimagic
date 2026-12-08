@@ -164,6 +164,17 @@ def show_lighting(name):
 
 
 def set_color(args):
+    if args.device == "g515" and args.color in ("cycle", "breathing"):
+        try:
+            client = service.Client()
+        except OSError as error:
+            raise SystemExit("G515 animations need the LogiMagic service.") from error
+        try:
+            client.call("set_color", {"device": args.device, "zone": args.zone, "color": args.color,
+                                      "rgb": args.rgb, "period": args.period, "brightness": args.brightness})
+        finally:
+            client.close()
+        return 0
     with open_device(args.device) as dev:
         light = lighting.Lighting(dev)
         if args.color == "onboard":
@@ -172,6 +183,8 @@ def set_color(args):
             light.off(args.zone)
         elif args.color == "cycle":
             light.cycle(args.period, args.brightness, args.zone)
+        elif args.color == "breathing":
+            light.breathe(lighting.parse_color(args.rgb), args.period, args.brightness, args.zone)
         else:
             light.fixed(lighting.parse_color(args.color), args.zone)
     return 0
@@ -327,12 +340,13 @@ def main():
     p.add_argument("--seconds", type=float, default=30)
     p = commands.add_parser("lighting", help="show lighting zones, effects and key colours")
     p.add_argument("device", choices=DEVICES)
-    p = commands.add_parser("color", help="set a fixed colour, cycle or off")
+    p = commands.add_parser("color", help="set a fixed colour, cycle, breathing or off")
     p.add_argument("device", choices=DEVICES)
-    p.add_argument("color", help="RRGGBB, cycle, off, or onboard (G515: return to the keyboard's own effect)")
+    p.add_argument("color", help="RRGGBB, cycle, breathing, off, or onboard (G515: return to the keyboard's own effect)")
     p.add_argument("--zone", default="all", help="primary, logo or all")
-    p.add_argument("--period", type=int, default=8000, help="cycle period in ms")
-    p.add_argument("--brightness", type=int, default=100, help="cycle brightness in percent")
+    p.add_argument("--period", type=int, default=8000, help="cycle or breathing period in ms")
+    p.add_argument("--brightness", type=int, default=100, help="cycle or breathing brightness in percent")
+    p.add_argument("--rgb", default="ffffff", help="breathing colour, RRGGBB")
     p = commands.add_parser("keys", help="set per-key colours, e.g. esc=ff0000 wasd=00ff00")
     p.add_argument("device", choices=["g512", "g515"])
     p.add_argument("keys", nargs="+", metavar="KEYS=RRGGBB")
@@ -370,7 +384,7 @@ def main():
             return run(args.dry_run, args.seconds)
         if args.command == "spy":
             return spy(args.seconds)
-    except (lighting.LightingError, hidpp.HidppError) as error:
+    except (lighting.LightingError, hidpp.HidppError, RuntimeError) as error:
         print(f"logimagic: {error}", file=sys.stderr)
         return 1
     if args.command == "service":

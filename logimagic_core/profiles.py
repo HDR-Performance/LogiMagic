@@ -24,7 +24,7 @@ import time
 
 DEFAULT = "Desktop"
 # settings.json keys that are app-wide rather than per profile
-GLOBAL_KEYS = {"mcp", "assignments_on_start"}
+GLOBAL_KEYS = {"mcp", "assignments_on_start", "inactivity"}
 # What a device shows when a profile has no lighting saved for it: its own
 # out-of-box effect (G502 and G512 cycle; the G515 runs its on-board effect).
 DEFAULT_LIGHTING = {
@@ -102,6 +102,8 @@ class Profiles:
             for device in svc.lighting_state:
                 if device not in lighting and device in DEFAULT_LIGHTING:
                     lighting[device] = copy.deepcopy(DEFAULT_LIGHTING[device])
+            for device in tuple(svc.animators):
+                svc._stop_animation(device)
             svc.lighting_state.clear()
             svc.lighting_state.update(lighting)
             svc._save_lighting()

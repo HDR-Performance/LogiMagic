@@ -24,10 +24,24 @@ TOOLS = [
      "Lighting zones and effects, and for keyboards the key layout and every key's colour.",
      {"device": DEVICE}, ["device"]),
     ("set_color", "set_color",
-     "Set a zone effect: RRGGBB (fixed), off, cycle (period ms, brightness %), or onboard (G515).",
+     "Set a zone effect: color is RRGGBB (fixed), off, cycle (period ms, brightness %), breathing "
+     "(rgb RRGGBB, period ms, brightness %) or onboard (G515). The G502 and G512 run cycle and "
+     "breathing in hardware; on the G515 they run as software animations (see set_effect).",
      {"device": DEVICE, "color": {"type": "string"}, "zone": {"type": "string", "default": "all"},
+      "rgb": {"type": "string", "description": "breathing colour, RRGGBB"},
       "period": {"type": "integer", "default": 8000}, "brightness": {"type": "integer", "default": 100}},
      ["device", "color"]),
+    ("set_effect", "set_effect",
+     "Software lighting animation on a per-key keyboard, saved and kept until another colour or "
+     "key frame is set. Effects: breathing (color), cycle, wave (direction right/left/down/up/out/in), "
+     "starlight (color = stars, background). period is the loop or twinkle time in ms (300-60000), "
+     "brightness 1-100.",
+     {"device": {"type": "string", "enum": ["g512", "g515"]},
+      "effect": {"type": "string", "enum": ["breathing", "cycle", "wave", "starlight"]},
+      "color": {"type": "string"}, "background": {"type": "string"},
+      "period": {"type": "integer"}, "brightness": {"type": "integer", "default": 100},
+      "direction": {"type": "string", "enum": ["right", "left", "down", "up", "out", "in"]}},
+     ["device", "effect"]),
     ("set_keys", "set_keys",
      "Per-key colours (Freestyle). frame maps HID usage (decimal string, e.g. \"4\" = A) to RRGGBB. "
      "Keys not listed keep their colour.",

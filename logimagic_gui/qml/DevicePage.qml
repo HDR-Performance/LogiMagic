@@ -40,6 +40,8 @@ Item {
         button = ""
         selected = ({})
         lightTab = 0
+        zone = "all"
+        effect = "fixed"
     }
 
     RowLayout {
@@ -168,16 +170,27 @@ Item {
                     visible: page.section === "settings"
                 }
 
+                Timer {
+                    interval: 50
+                    running: page.section === "lighting" && page.lightTab !== 1 && !!backend.lightAnimation
+                    repeat: true
+                    onTriggered: keyboard.animationColors = backend.animationPreview()
+                    onRunningChanged: if (!running) keyboard.animationColors = ({})
+                }
+
                 KeyboardView {
+                    id: keyboard
+                    property var animationColors: ({})
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     visible: !page.isMouse && page.section !== "settings"
                     theme: Theme
                     keys: backend.layoutKeys
-                    colors: page.section === "gamemode" ? ({}) : backend.keyColors
+                    colors: page.section === "gamemode" ? ({})
+                            : Object.keys(animationColors).length ? animationColors : backend.keyColors
                     selected: page.section === "gamemode" ? ({}) : page.selected
                     marked: page.section === "gamemode" ? backend.gameModeMarks : ({})
-                    interactive: page.section === "lighting" || page.section === "gamemode"
+                    interactive: page.section === "gamemode" || (page.section === "lighting" && page.lightTab !== 2)
                     onKeyTouched: (usage, first) => {
                         if (page.section === "gamemode") {
                             // The first key decides: a drag disables or enables like it.

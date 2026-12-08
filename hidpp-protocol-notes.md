@@ -43,6 +43,12 @@ Payload: `[zone][effect][params × 8][persist]`.
 | --- | --- | --- |
 | Static `01` | `01 R G B 02 …` | `00 01 f8 2f 25 02` = Primary red |
 | Cycle `03` | `03 00 00 00 00 00 [period u16 BE] [brightness %]` | `1f 40 64` = 8000 ms, 100% |
+| Breathing `0a` | `[R G B][period u16 BE][00][brightness %]` | `00 88 ff 0f a0 00 64` = blue, 4000 ms, 100% |
+
+Resolve each requested effect ID to its device-specific index using function 2.
+Function 12 `[zone]` returns the displayed RGB at bytes 1–3, which varies
+through the breathing cycle. The breathing payload was checked on the G502
+zones and G512.
 
 Zone `00` is Primary and `01` is Logo. With Cycle, the device sends an
 unsolicited `8070` event at the end of each loop. G HUB answers with

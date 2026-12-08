@@ -23,7 +23,7 @@ Evidence key:
 
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
-| M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PARTIAL: Off, Fixed and Cycle work; Breathing params not captured |
+| M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PASS: software control of Off, Fixed, Cycle and Breathing; sampled live zone colors for Breathing through 8070 fn12 |
 | M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting` | TODO |
 | M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | PASS: 2201 read and set on the mouse; levels saved and restored; G7/G9/G6 step and shift |
 | M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | PASS: list and current rate read; set from Sensitivity |
@@ -39,20 +39,20 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | K1 | Per-key Freestyle with brush/select, colour picker, quick groups, colours on device | UI; CAP 8080 | PASS: editor writes and reads back all 111 keys |
-| K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed and Cycle work; Wave, Breathing and Ripple params not captured |
+| K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed, Cycle and Breathing work; sampled Breathing on hardware through 8070 fn12. Hardware Wave and Ripple parameters remain open |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
 | K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
 | K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | TODO: needs the divert event format |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | PASS: Game Mode section, keys clicked on the keyboard, legend, Restore default settings (Windows keys); list written with 4522 fn3 + fn1, saved and re-sent at start; MCP tools. The keyboard can't report or switch Game Mode on/off, so that stays on its key |
 | K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
-| K8 | Animations tab (software effects) | UI | TODO |
+| K8 | Animations tab (software effects) | UI | PARTIAL: Breathing, Cycle, Wave and Starlight with an animated preview, persistence and 8080 frames. Idle uses readable Linux input events. Offscreen and simulated-device checks passed |
 
 ## G515 LS TKL (LIGHTSPEED)
 
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | T1 | Per-key Freestyle | UI; CAP 8081 | PASS: writes ranges, including modifiers at 0x68–0x6F |
-| T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list | PARTIAL: Fixed and Off work (by painting keys) |
+| T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list | PARTIAL: Fixed and Off paint keys; Cycle and Breathing run in the service. Animations also offers Color wave and Starlight; offscreen and simulated-device checks passed |
 | T2b | Lighting kept through idle, wake and reconnect | CAP 8071 event 1, receiver 0x41 | PARTIAL: keeper re-sends like G HUB; idle seen live; wake repaint tested directly, wake event not yet seen live |
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: entry format not decoded |
 | T4 | Game Mode | UI | TODO: 4523 not captured |
