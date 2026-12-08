@@ -635,8 +635,8 @@ class Backend(QObject):
             },
         )
 
-    @Slot(str, "QVariantList", int, str, int)
-    def applyAudio(self, style, colors, brightness, background, angle):
+    @Slot(str, "QVariantList", int, str, int, int)
+    def applyAudio(self, style, colors, brightness, background, angle, sensitivity):
         """Start the selected playback visualizer for the open keyboard."""
         device = self._light["device"]
         params = {
@@ -648,6 +648,8 @@ class Backend(QObject):
         }
         if device != "g502":
             params["angle"] = angle
+        if style == "spectrum":
+            params["sensitivity"] = sensitivity
         if background:
             params["base_color"] = background
         try:

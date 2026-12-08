@@ -104,3 +104,17 @@ class AudioVisualizerTest(unittest.TestCase):
         for angle in (-1, 360, 12.5, True):
             with self.subTest(angle=angle), self.assertRaisesRegex(ValueError, "Angle"):
                 normalize_audio({"angle": angle})
+
+    def test_spectrum_input_gain_changes_reactivity_without_changing_base(self) -> None:
+        samples = [round(1000 * math.sin(sample * 2 * math.pi * 145 / SAMPLE_RATE)) for sample in range(1024)]
+        block = struct.pack("<1024h", *samples)
+        params = {"palette": ["ff0000"], "brightness": 40, "base_color": "000020"}
+        low = AudioAnimation(normalize_audio({**params, "sensitivity": 25}), KEYS, lambda: block)
+        high = AudioAnimation(normalize_audio({**params, "sensitivity": 300}), KEYS, lambda: block)
+        self.assertGreater(high.frame(0)[4][0], low.frame(0)[4][0] * 5)
+        self.assertEqual(high.frame(0.2), high.frame(0.3))
+        low.read_pcm = high.read_pcm = lambda: bytes(2048)
+        self.assertEqual(low.frame(1), high.frame(1))
+        for invalid in (24, 301, True, 2.5):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "sensitivity"):
+                normalize_audio({"sensitivity": invalid})

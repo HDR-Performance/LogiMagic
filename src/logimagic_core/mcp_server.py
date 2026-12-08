@@ -73,6 +73,12 @@ TOOLS = [
             "period": {"type": "integer"},
             "brightness": {"type": "integer", "default": 100},
             "style": {"type": "string", "enum": ["headroom", "spectrum", "thermal", "mono"]},
+            "sensitivity": {
+                "type": "integer",
+                "minimum": 25,
+                "maximum": 300,
+                "description": "Spectrum input gain in percent",
+            },
             "angle": {
                 "type": "integer",
                 "minimum": 0,

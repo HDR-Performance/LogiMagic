@@ -61,6 +61,7 @@ Column {
         const saved = backend.lightEffect
         audioBase.load(saved.effect === "audio" ? saved.base_color : "")
         audioAngle.value = saved.effect === "audio" ? saved.angle ?? 0 : 0
+        audioSensitivity.value = saved.effect === "audio" ? saved.sensitivity ?? 100 : 100
         rippleBase.load(saved.effect === "ripple" ? saved.base_color : "")
         if (ctx.isMouse) animation = "audio"
         if (saved.effect !== "audio") {
@@ -351,6 +352,18 @@ Column {
                 color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 12
             }
         }
+        Column {
+            visible: panel.audioSelected && panel.audioStyle.key === "spectrum"
+            width: parent.width
+            spacing: 5
+            SectionLabel { text: "Input sensitivity  " + audioSensitivity.value + "%" }
+            Slider {
+                id: audioSensitivity
+                width: parent.width
+                from: 25; to: 300; stepSize: 5; value: 100
+                snapMode: Slider.SnapAlways
+            }
+        }
         BaseColorControl { id: audioBase; visible: panel.audioSelected }
         SectionLabel { visible: !panel.audioSelected; text: "Period  " + animationPeriod.value + " ms" }
         Slider {
@@ -369,7 +382,8 @@ Column {
             onClicked: {
                 if (panel.audioSelected) {
                     backend.applyAudio(panel.audioStyle.key, panel.audioColors.slice(0, panel.audioColorCount),
-                                       animationBrightness.value, audioBase.value, audioAngle.value)
+                                       animationBrightness.value, audioBase.value, audioAngle.value,
+                                       audioSensitivity.value)
                 } else {
                     backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
                                            animationPeriod.value, animationBrightness.value, panel.direction)

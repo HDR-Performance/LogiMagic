@@ -48,6 +48,11 @@ def normalize_audio(params: dict[str, Any]) -> dict[str, Any]:
     if not 1 <= brightness <= 100:
         raise ValueError("Brightness must be 1–100")
     spec = {"effect": "audio", "style": style, "palette": [color.hex() for color in colors], "brightness": brightness}
+    if style == "spectrum" and "sensitivity" in params:
+        sensitivity = params["sensitivity"]
+        if type(sensitivity) is not int or not 25 <= sensitivity <= 300:
+            raise ValueError("Input sensitivity must be a whole percentage from 25 to 300")
+        spec["sensitivity"] = sensitivity
     if "angle" in params:
         angle = params["angle"]
         if type(angle) is not int or not 0 <= angle < 360:
@@ -58,7 +63,7 @@ def normalize_audio(params: dict[str, Any]) -> dict[str, Any]:
     return spec
 
 
-def _spectrum(samples: list[float]) -> list[float]:
+def _spectrum(samples: list[float], gain: float) -> list[float]:
     padded = [0.0] * (_WINDOW_SIZE - len(samples)) + samples
     bins = [complex(padded[i] * _HANN[i]) for i in _REVERSED]
     for twiddles in _TWIDDLES:
@@ -69,7 +74,7 @@ def _spectrum(samples: list[float]) -> list[float]:
                 right = bins[i + half] * twiddle
                 bins[i], bins[i + half] = left + right, left - right
     return [
-        min(1.0, 10 * math.sqrt(sum(abs(value) ** 2 for value in bins[start:end])) / _WINDOW_SIZE)
+        min(1.0, 10 * gain * math.sqrt(sum(abs(value) ** 2 for value in bins[start:end])) / _WINDOW_SIZE)
         for start, end in zip(_BAND_BINS, _BAND_BINS[1:])
     ]
 
@@ -90,6 +95,7 @@ class AudioAnimation:
         self.palette = [bytes.fromhex(color) for color in spec["palette"]]
         self.gain = spec["brightness"] / 100
         self.style = spec["style"]
+        self.input_gain = spec.get("sensitivity", 100) / 100 if self.style == "spectrum" else 1.0
         self.base = bytes(round(channel * self.gain) for channel in base_color(spec.get("base_color", "")))
         self.two_zones = two_zones
         keys = tuple(keys)
@@ -127,9 +133,10 @@ class AudioAnimation:
             self.reach = 0.0
             self.last_frame_at = elapsed
             return dict.fromkeys(self.zones, self.base)
+        rms *= self.input_gain
         level = min(1.0, math.sqrt(rms * 4))
         if self.style == "spectrum":
-            colors = [self._color(i, energy) for i, energy in enumerate(_spectrum(samples))]
+            colors = [self._color(i, energy) for i, energy in enumerate(_spectrum(samples, self.input_gain))]
             if self.path:
                 # Carry a little of each band through the wave, so bright treble can
                 # still start the wave at the spacebar during a quiet passage.

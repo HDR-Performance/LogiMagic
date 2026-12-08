@@ -163,6 +163,8 @@ open.
     (0° up, 90° right). On the
     G502, bass lights Primary, treble lights Logo, and mids contribute to both.
     **Thermal** maps quiet-to-loud energy to a heat palette.
+    Spectrum **Input sensitivity** sets the response to quiet or loud input
+    (25–300%, with 100% as the default). **Brightness** controls LED output.
     Choose one to three effect colors, or one color in **Monochrome**.
     Enable **Base color** for one steady color in the background. When it is
     off, silent output leaves the LEDs dark. Selecting another effect stops
