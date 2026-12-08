@@ -44,7 +44,7 @@ Evidence key:
 | K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
 | K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: Default-layer commands, key chords, macros and Disable. Press and release capture replay and offscreen checks passed. Live playback, overlapping keys and G-Shift remain open |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | PASS: Game Mode section, keys clicked on the keyboard, legend, Restore default settings (Windows keys); list written with 4522 fn3 + fn1, saved and re-sent at start; MCP tools. The keyboard can't report or switch Game Mode on/off, so that stays on its key |
-| K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
+| K7 | On-board lighting effect when G HUB isn't running | UI settings; CAP 8070 | PARTIAL: startup-effect flag shown in Settings and read on hardware. Changing the flag and selecting a stored effect remain open |
 | K8 | Animations tab (software effects) | UI | PARTIAL: Breathing, Cycle, Wave and Starlight with an animated preview, persistence and 8080 frames. Idle uses readable Linux input events. Offscreen and simulated-device checks passed |
 
 ## G515 LS TKL (LIGHTSPEED)
@@ -58,7 +58,7 @@ Evidence key:
 | T4 | Game Mode | UI; CAP 4523 | PARTIAL: add Caps Lock and F12 to the default bitmap and restore defaults. Request checked against capture. Full control-to-key mapping and live LogiMagic checks remain open |
 | T5 | Battery level and estimated hours | UI | PARTIAL: 1004 level and discharge-based hours in the canvas and settings; estimate checked with simulated readings |
 | T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | PARTIAL: settings show the keyboard's current thresholds. Read and write layouts verified against G HUB traffic; hardware timing remains to be checked |
-| T7 | Startup effect, PC-state lighting | UI | TODO |
+| T7 | Startup effect, PC-state lighting | UI; CAP 8071 | PARTIAL: startup-effect flag shown in Settings and read on hardware. Changing it and mapping the separate PC-state lighting control remain open |
 
 ## Application
 

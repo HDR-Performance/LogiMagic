@@ -36,6 +36,11 @@ Flickable {
                                                ? " · estimating from battery readings" : "") : ""
         }
         SettingRow {
+            visible: view.info.startup_effect_enabled !== undefined
+            title: "Startup effect"
+            subtitle: view.info.startup_effect_enabled ? "Enabled in keyboard firmware" : "Disabled in keyboard firmware"
+        }
+        SettingRow {
             visible: view.info.report_rates !== undefined && view.device !== "g502"
             title: "Report rate"
             subtitle: "How often the device reports to the computer, per second."

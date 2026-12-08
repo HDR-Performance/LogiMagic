@@ -260,6 +260,14 @@ features than the G515:
 | `11` | FN_INVERSION `40A2` |
 | `12` | REPROG_CONTROLS_V4 `1B04` |
 
+### Keyboard startup effect
+
+The G512 reads capability `0001` via `8070` function 4 with payload
+`00 01`. The G515 reads it via `8071` function 3 with payload
+`00 00 01`. Both replies echo the request before the state byte.
+Both live queries returned `01` (enabled). State `02` means disabled.
+G HUB routes G515 PC-state lighting through a separate setting.
+
 ### Fixed colour (`8070` function 3)
 
 The G512 uses the same format as the G502:

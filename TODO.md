@@ -39,6 +39,9 @@ Worked in order. Items 2-6 run in parallel on separate branches
 - [ ] Check G512 assignments on hardware and implement G-Shift.
 - [ ] Exercise the G515 inactivity thresholds and G512 animation idle detection
       on hardware.
+- [x] Read and show the G512 and G515 firmware startup-effect flag.
+- [ ] Capture G HUB changes to G512 onboard lighting and G515 PC-state
+      lighting before implementing those controls.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
       The user still sees issues after the frame pacing and busy-retry fix.
       Effects reportedly freeze on a static frame after changing either the

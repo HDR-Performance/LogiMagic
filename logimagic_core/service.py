@@ -1014,6 +1014,11 @@ class Service:
                     info["dpi_lighting_always_on"] = device_settings.dpi_lighting_always_on(dev)
                 except (LookupError, ValueError, hidpp.HidppError):
                     pass
+            if name in ("g512", "g515"):
+                try:
+                    info["startup_effect_enabled"] = lighting.Lighting(dev).startup_effect_enabled()
+                except (OSError, hidpp.HidppError, lighting.LightingError) as error:
+                    info.setdefault("errors", {})["startup_effect_enabled"] = str(error)
             if name == "g515":
                 if "battery" in info:
                     self._add_battery_estimate(info["battery"])

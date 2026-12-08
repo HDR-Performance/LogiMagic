@@ -166,10 +166,17 @@ class G515KeeperTest(unittest.TestCase):
                                             lighting.RGB_EFFECTS: 9,
                                             lighting.PER_KEY_LIGHTING: None,
                                             lighting.PER_KEY_LIGHTING_V2: 10}.get
-        device.request.return_value = bytes.fromhex("00 00 00 00 3c 01 2c") + bytes(9)
+        device.request.side_effect = [
+            bytes.fromhex("00 00 01 01 ff 00 81 80 aa ff"),
+            bytes.fromhex("00 00 00 00 3c 01 2c") + bytes(9),
+        ]
         self.svc.settings["g515"]["inactivity"] = {"dim_after": 40, "off_after": 120}
         with patch.object(self.svc, "_open", return_value=nullcontext(device)), \
                 patch.object(service.device_settings, "read_all", return_value={}):
             info = self.svc.device_info({"device": "g515"}, "gui")
         self.assertEqual(info["inactivity"], {"dim_after": 60, "off_after": 300})
-        device.request.assert_called_once_with(9, 7, bytes(7))
+        self.assertIs(info["startup_effect_enabled"], True)
+        self.assertEqual(device.request.call_args_list, [
+            call(9, 3, bytes.fromhex("00 00 01")),
+            call(9, 7, bytes(7)),
+        ])
