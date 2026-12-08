@@ -6,6 +6,7 @@ the CLI and MCP clients can compare what a macro sent with what arrived.
 """
 import collections
 import datetime
+import json
 import os
 import subprocess
 import sys
@@ -19,7 +20,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, ROOT)
-from logimagic_core import layouts, service  # noqa: E402
+from logimagic_core import layouts, mcp_server, service  # noqa: E402
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -48,6 +49,12 @@ def describe(event):
         text = "button bindings running" if event["running"] else "button bindings stopped"
     elif kind == "lighting":
         text = f"{event['device']} lighting {event['color']}"
+    elif kind == "keeper":
+        text = f"{event['device']} reported {event['event']}"
+    elif kind == "dpi":
+        text = f"DPI {event['dpi']}" + (" (shift)" if event.get("shifted") else f" (level {event['level'] + 1})")
+    elif kind == "settings":
+        text = f"{event['section']} {event['key']} = {event['value']}"
     else:
         text = f"{kind}: {event.get('message', '')}"
     return {"time": t, "type": kind, "text": text}
@@ -60,6 +67,11 @@ class Backend(QObject):
     runFinished = Signal(str)
     lightingChanged = Signal()
     _lightingLoaded = Signal("QVariant")
+    infoChanged = Signal()
+    assignChanged = Signal()
+    settingsChanged = Signal()
+    mcpTestChanged = Signal()
+    _done = Signal(str, "QVariant")
 
     def __init__(self):
         super().__init__()
@@ -81,6 +93,12 @@ class Backend(QObject):
         self._frame_lock = threading.Lock()
         self._frame_dirty = threading.Event()
         self._lightingLoaded.connect(self._on_lighting_loaded)
+        self._done.connect(self._on_done)
+        self._info = {}
+        self._assign = {"buttons": {}, "actions": {}}
+        self._settings = {}
+        self._clients = []
+        self._mcp_test = ""
         threading.Thread(target=self._frame_writer, daemon=True).start()
         self.client = self._connect()
         self.refresh_status()
@@ -133,6 +151,13 @@ class Backend(QObject):
         if status is not None:
             self._status = status
             self._saved_lighting = self.call("lighting_state") or {}
+            clients = self.call("list_clients") or []
+            if clients != self._clients:
+                self._clients = clients
+            settings = self.call("get_settings") or {}
+            if settings != self._settings:
+                self._settings = settings
+                self.settingsChanged.emit()
         self.changed.emit()
 
     @Slot()
@@ -149,6 +174,15 @@ class Backend(QObject):
         if result["events"]:
             for event in result["events"]:
                 self._events.appendleft(describe(event))
+                if event["type"] == "dpi" and self._info:
+                    self._info["dpi_index"] = event["level"]
+                    self._info.setdefault("dpi", {})["current"] = event["dpi"]
+                    self.infoChanged.emit()
+                elif event["type"] == "settings" and event.get("key") == "report_rate" and self._info:
+                    self._info["report_rate"] = event["value"]
+                    self.infoChanged.emit()
+                elif event["type"] == "bindings" and event.get("button"):
+                    self._load_assignments()
             self.eventsChanged.emit()
 
     # ----- properties ------------------------------------------------------
@@ -170,8 +204,9 @@ class Backend(QObject):
 
     @Property(str, notify=changed)
     def bindingsText(self):
-        bindings = self._status.get("bindings", {})
-        return ", ".join(f"{b} → {m}" for b, m in bindings.items()) or "No buttons bound"
+        bindings = self._status.get("assignments", {})
+        custom = [f"{b} → {a['label']}" for b, a in bindings.items() if a.get("custom")]
+        return ", ".join(custom) or "Default assignments"
 
     @Property("QVariantList", notify=changed)
     def devices(self):
@@ -257,7 +292,11 @@ class Backend(QObject):
     def openDevice(self, device):
         self._light = {"device": device, "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
         self._light_status = "Reading lighting…"
+        self._info = {}
         self.lightingChanged.emit()
+        self.infoChanged.emit()
+        self._async("info", "device_info", {"device": device})
+        self._load_assignments()
 
         def work():
             try:
@@ -421,6 +460,179 @@ class Backend(QObject):
                 self.lightingChanged.emit()
         threading.Thread(target=work, daemon=True).start()
 
+    # ----- device info, assignments, settings --------------------------------
+    def _async(self, tag, method, params=None):
+        """Call the service on a worker thread; the result arrives in _on_done."""
+        def work():
+            try:
+                client = service.Client(kind="gui")
+                result = client.call(method, params or {})
+                client.close()
+            except Exception as error:
+                result = {"error": str(error).split(": ", 1)[-1]}
+            self._done.emit(tag, result)
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot(str, "QVariant")
+    def _on_done(self, tag, result):
+        error = result.get("error") if isinstance(result, dict) else None
+        if error:
+            self._light_status = error
+            self.lightingChanged.emit()
+            return
+        if tag == "info":
+            if self._light["device"]:
+                self._info = result
+                self.infoChanged.emit()
+        elif tag == "assign":
+            self._assign = result
+            self.assignChanged.emit()
+        elif tag == "dpi":
+            if self._info:
+                self._info["dpi_levels"] = {k: result[k] for k in ("dpi_levels", "dpi_default", "dpi_shift") if k in result}
+                self.infoChanged.emit()
+        elif tag == "refresh":
+            if self._light["device"]:
+                self._async("info", "device_info", {"device": self._light["device"]})
+        elif tag == "assigned":
+            self._load_assignments()
+
+    def _load_assignments(self):
+        self._async("assign", "get_assignments")
+
+    @Property("QVariantMap", notify=infoChanged)
+    def deviceInfo(self):
+        return self._info
+
+    @Property("QVariantMap", notify=assignChanged)
+    def assignments(self):
+        return self._assign.get("buttons", {})
+
+    @Property("QVariantMap", notify=assignChanged)
+    def systemActions(self):
+        return self._assign.get("actions", {})
+
+    @Slot(str, str, str)
+    def assign(self, button, kind, value):
+        params = {"button": button}
+        params.update({"default": True} if kind == "default" else {kind: value})
+        self._async("assigned", "assign", params)
+
+    @Slot("QVariantList", int, int)
+    def setDpiLevels(self, levels, default, shift):
+        self._async("dpi", "set_dpi_levels", {"levels": [int(v) for v in levels], "default": default, "shift": shift})
+
+    @Slot(str, int)
+    def setReportRate(self, device, hz):
+        self._async("refresh", "set_report_rate", {"device": device, "hz": hz})
+
+    @Slot(bool)
+    def setFnInversion(self, enabled):
+        self._async("refresh", "set_fn_inversion", {"enabled": enabled})
+
+    @Slot(bool)
+    def setOnboardMode(self, enabled):
+        self._async("refresh", "set_onboard_mode", {"enabled": enabled})
+
+    @Property("QVariantMap", notify=settingsChanged)
+    def settings(self):
+        return self._settings
+
+    @Slot(str, str, "QVariant")
+    def setSetting(self, section, key, value):
+        result = self.call("set_setting", {"section": section, "key": key, "value": value})
+        if result is not None:
+            self._settings.setdefault(section, {}).update(result)
+            self.settingsChanged.emit()
+
+    @Property("QVariantList", notify=changed)
+    def clients(self):
+        return self._clients
+
+    @Property(int, notify=changed)
+    def mcpClientCount(self):
+        return sum(1 for c in self._clients if c["kind"] == "mcp")
+
+    @Property("QVariantList", constant=True)
+    def mcpTools(self):
+        return [{"name": t["name"], "description": t["description"]} for t in mcp_server.tool_list()]
+
+    @Slot(str, result=str)
+    def mcpCommand(self, kind):
+        exe = os.path.join(ROOT, "logimagic")
+        if kind == "claude":
+            return f"claude mcp add logimagic -- {exe} mcp"
+        if kind == "codex":
+            return f"codex mcp add logimagic -- {exe} mcp"
+        return ('{\n  "mcpServers": {\n    "logimagic": {\n      "command": "' + exe
+                + '",\n      "args": ["mcp"]\n    }\n  }\n}')
+
+    @Property(str, constant=True)
+    def configDir(self):
+        return service.config_dir()
+
+    @Slot(str)
+    def copyText(self, text):
+        QGuiApplication.clipboard().setText(text)
+
+    @Property(str, notify=mcpTestChanged)
+    def mcpTestResult(self):
+        return self._mcp_test
+
+    @Slot()
+    def testMcp(self):
+        """Start `logimagic mcp` like an agent would, and list its tools."""
+        self._mcp_test = "Testing…"
+        self.mcpTestChanged.emit()
+
+        def work():
+            try:
+                proc = subprocess.Popen([sys.executable, os.path.join(ROOT, "logimagic"), "mcp"],
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                requests = [{"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                             "params": {"protocolVersion": "2025-06-18",
+                                        "clientInfo": {"name": "LogiMagic connection test", "version": "1"}}},
+                            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                            {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                             "params": {"name": "status", "arguments": {}}}]
+                out, _ = proc.communicate("\n".join(json.dumps(r) for r in requests) + "\n", timeout=20)
+                replies = [json.loads(line) for line in out.splitlines() if line.strip()]
+                tools = len(replies[1]["result"]["tools"])
+                status = replies[2]["result"]
+                if status.get("isError"):
+                    message = "The MCP server started, but the service refused: " + status["content"][0]["text"]
+                else:
+                    found = json.loads(status["content"][0]["text"])["devices"]
+                    message = (f"OK: an agent sees {tools} tools and "
+                               f"{sum(found.values())} connected devices.")
+            except Exception as error:
+                message = f"Failed: {error}"
+            self._mcp_test = message
+            self.mcpTestChanged.emit()
+        threading.Thread(target=work, daemon=True).start()
+
+    # ----- start at login (systemd user service) ------------------------------
+    UNIT = os.path.expanduser("~/.config/systemd/user/logimagic.service")
+
+    @Property(bool, notify=settingsChanged)
+    def loginService(self):
+        return subprocess.run(["systemctl", "--user", "is-enabled", "--quiet", "logimagic.service"],
+                              capture_output=True).returncode == 0
+
+    @Slot(bool)
+    def setLoginService(self, enabled):
+        if enabled:
+            os.makedirs(os.path.dirname(self.UNIT), exist_ok=True)
+            with open(self.UNIT, "w") as f:
+                f.write("[Unit]\nDescription=LogiMagic device service\n\n"
+                        f"[Service]\nExecStart={sys.executable} {os.path.join(ROOT, 'logimagic')} service\n"
+                        "Restart=on-failure\n\n[Install]\nWantedBy=default.target\n")
+            subprocess.run(["systemctl", "--user", "daemon-reload"])
+            subprocess.run(["systemctl", "--user", "enable", "logimagic.service"])
+        else:
+            subprocess.run(["systemctl", "--user", "disable", "logimagic.service"])
+        self.settingsChanged.emit()
+
     # ----- test pads -------------------------------------------------------
     @Slot(int, str, bool, bool)
     def keyEvent(self, key, text, down, auto_repeat):
@@ -488,8 +700,14 @@ def main(screenshot=None):
             w, h = map(int, os.environ["LOGIMAGIC_SIZE"].split("x"))
             window.setProperty("width", w)
             window.setProperty("height", h)
+        if os.environ.get("LOGIMAGIC_PAGE"):
+            window.setProperty("page", os.environ["LOGIMAGIC_PAGE"])
+        if os.environ.get("LOGIMAGIC_VIEW"):
+            QTimer.singleShot(1500, lambda: window.findChild(QObject, "devicePage").setProperty("mouseView", int(os.environ["LOGIMAGIC_VIEW"])))
         if os.environ.get("LOGIMAGIC_DEVICE"):
-            backend.openDevice(os.environ["LOGIMAGIC_DEVICE"])
+            from PySide6.QtCore import QMetaObject, Q_ARG
+            QMetaObject.invokeMethod(window, "openDevice", Q_ARG("QVariant", os.environ["LOGIMAGIC_DEVICE"]),
+                                     Q_ARG("QVariant", os.environ.get("LOGIMAGIC_SECTION", "")))
 
         def grab():
             window.grabWindow().save(screenshot)

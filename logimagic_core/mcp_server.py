@@ -11,43 +11,82 @@ from .service import Client
 
 PROTOCOL_VERSION = "2025-06-18"
 
+DEVICE = {"type": "string", "enum": ["g502", "g512", "g515"]}
+
+# (tool name, service method, description, properties, required)
 TOOLS = [
-    ("status", "status", "Devices found, button bindings, and whether test input is allowed.", {}),
-    ("list_macros", "list_macros", "List saved macros with their mode and steps.", {}),
+    ("status", "status", "Devices found, G502 button assignments, and whether test input is allowed.", {}, []),
+    ("device_info", "device_info",
+     "Read a device's firmware, battery, DPI, report rate, on-board mode and FN inversion.",
+     {"device": DEVICE}, ["device"]),
+    # lighting
+    ("get_lighting", "get_lighting",
+     "Lighting zones and effects, and for keyboards the key layout and every key's colour.",
+     {"device": DEVICE}, ["device"]),
+    ("set_color", "set_color",
+     "Set a zone effect: RRGGBB (fixed), off, cycle (period ms, brightness %), or onboard (G515).",
+     {"device": DEVICE, "color": {"type": "string"}, "zone": {"type": "string", "default": "all"},
+      "period": {"type": "integer", "default": 8000}, "brightness": {"type": "integer", "default": 100}},
+     ["device", "color"]),
+    ("set_keys", "set_keys",
+     "Per-key colours (Freestyle). frame maps HID usage (decimal string, e.g. \"4\" = A) to RRGGBB. "
+     "Keys not listed keep their colour.",
+     {"device": {"type": "string", "enum": ["g512", "g515"]},
+      "frame": {"type": "object", "additionalProperties": {"type": "string"}}}, ["device", "frame"]),
+    # mouse
+    ("get_assignments", "get_assignments",
+     "What each G502 button (G1-G11) does, the available system actions, and the macro names.", {}, []),
+    ("assign", "assign",
+     "Assign a G502 button: give macro (a macro name), system (an action from get_assignments) "
+     "or default=true.",
+     {"button": {"type": "string"}, "macro": {"type": "string"}, "system": {"type": "string"},
+      "default": {"type": "boolean"}}, ["button"]),
+    ("set_dpi_levels", "set_dpi_levels",
+     "G502 sensitivity: 1-5 DPI levels (100-25600), the default level index, and the DPI-shift value.",
+     {"levels": {"type": "array", "items": {"type": "integer"}}, "default": {"type": "integer"},
+      "shift": {"type": "integer"}}, []),
+    ("set_dpi", "set_dpi", "Switch the G502 to one of its DPI levels by index.",
+     {"level": {"type": "integer"}}, ["level"]),
+    ("set_report_rate", "set_report_rate", "Set a device's report rate: 125, 250, 500 or 1000 Hz.",
+     {"device": DEVICE, "hz": {"type": "integer", "enum": [125, 250, 500, 1000]}}, ["hz"]),
+    ("set_fn_inversion", "set_fn_inversion", "G512: swap F1-F12 and their FN functions.",
+     {"enabled": {"type": "boolean"}}, ["enabled"]),
+    # macros and test input
+    ("list_macros", "list_macros", "List saved macros with their mode and steps.", {}, []),
     ("run_macro", "run_macro",
      "Press a macro's trigger for hold_ms, release it, and return every input event it sent. "
      "Needs test input allowed in LogiMagic. Input goes to the focused window.",
-     {"name": {"type": "string"}, "hold_ms": {"type": "number", "default": 200}}),
+     {"name": {"type": "string"}, "hold_ms": {"type": "number", "default": 200}}, ["name"]),
     ("type_text", "type_text", "Type text into the focused window. Needs test input allowed.",
-     {"text": {"type": "string"}}),
+     {"text": {"type": "string"}}, ["text"]),
     ("send_click", "send_click", "Click a mouse button at the cursor. Needs test input allowed.",
      {"button": {"type": "integer", "enum": [1, 2, 3], "default": 1},
-      "count": {"type": "integer", "default": 1}}),
+      "count": {"type": "integer", "default": 1}}, []),
     ("get_events", "events",
      "Events after sequence number `since`: physical button presses, macro output, Macro Dev "
-     "test-pad input, lighting changes and errors. Filter with `types`.",
+     "test-pad input, lighting, DPI and settings changes, and errors. Filter with `types`.",
      {"since": {"type": "integer", "default": 0},
-      "types": {"type": "array", "items": {"type": "string",
-                "enum": ["button", "output", "testpad", "macro", "lighting", "bindings", "error", "test_input"]}},
-      "limit": {"type": "integer", "default": 200}}),
-    ("start_bindings", "start_bindings", "Start playing bound macros when G502 buttons are pressed.", {}),
-    ("stop_bindings", "stop_bindings", "Stop button bindings and give the mouse back.", {}),
-    ("set_color", "set_color", "Set device lighting: RRGGBB, off, cycle, or onboard (G515).",
-     {"device": {"type": "string", "enum": ["g502", "g512", "g515"]}, "color": {"type": "string"},
-      "zone": {"type": "string", "default": "all"}}),
+      "types": {"type": "array", "items": {"type": "string", "enum": [
+          "button", "output", "testpad", "macro", "lighting", "bindings", "error", "test_input",
+          "dpi", "settings"]}},
+      "limit": {"type": "integer", "default": 200}}, []),
+    ("start_bindings", "start_bindings", "Start G502 button assignments (macros, DPI and scroll buttons).", {}, []),
+    ("stop_bindings", "stop_bindings", "Stop G502 button assignments.", {}, []),
+    ("get_settings", "get_settings", "LogiMagic settings (read-only for MCP clients).", {}, []),
+    ("list_clients", "list_clients", "Programs connected to LogiMagic right now.", {}, []),
 ]
-REQUIRED = {"run_macro": ["name"], "type_text": ["text"], "set_color": ["device", "color"]}
 
 
 def tool_list():
     return [{"name": name, "description": desc,
-             "inputSchema": {"type": "object", "properties": props, "required": REQUIRED.get(name, [])}}
-            for name, _method, desc, props in TOOLS]
+             "inputSchema": {"type": "object", "properties": props, "required": required}}
+            for name, _method, desc, props, required in TOOLS]
 
 
 def main():
-    methods = {name: method for name, method, _d, _p in TOOLS}
+    methods = {name: method for name, method, _d, _p, _r in TOOLS}
     client = None
+    client_name = ""
     for line in sys.stdin:
         try:
             msg = json.loads(line)
@@ -57,6 +96,8 @@ def main():
             continue  # notifications need no reply
         method, mid = msg.get("method"), msg["id"]
         if method == "initialize":
+            info = msg.get("params", {}).get("clientInfo", {})
+            client_name = f"{info.get('name', '')} {info.get('version', '')}".strip()
             result = {"protocolVersion": msg.get("params", {}).get("protocolVersion", PROTOCOL_VERSION),
                       "capabilities": {"tools": {}},
                       "serverInfo": {"name": "logimagic", "version": "0.1"}}
@@ -66,9 +107,13 @@ def main():
             result = {"tools": tool_list()}
         elif method == "tools/call":
             name = msg["params"].get("name")
+            if name not in methods:
+                print(json.dumps({"jsonrpc": "2.0", "id": mid,
+                                  "error": {"code": -32602, "message": f"unknown tool {name}"}}), flush=True)
+                continue
             try:
                 if client is None:
-                    client = Client(kind="mcp")
+                    client = Client(kind="mcp", name=client_name)
                 data = client.call(methods[name], msg["params"].get("arguments") or {})
                 result = {"content": [{"type": "text", "text": json.dumps(data, indent=1)}]}
             except (OSError, ConnectionError):

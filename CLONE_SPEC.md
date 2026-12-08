@@ -25,12 +25,12 @@ Evidence key:
 | --- | --- | --- | --- |
 | M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PARTIAL: Off, Fixed and Cycle work; Breathing params not captured |
 | M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting` | TODO |
-| M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | TODO |
-| M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | TODO (protocol known) |
-| M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PARTIAL: macros on G3–G11 via `bind` |
+| M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | PASS: 2201 read and set on the mouse; levels saved and restored; G7/G9/G6 step and shift |
+| M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | PASS: list and current rate read; set from Sensitivity |
+| M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PASS: Assignments page with callouts (View 1 and 2); runs at service start |
 | M6 | G-Shift layer (`LAYER_G`) | DB `supportedLayers` | TODO |
-| M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: macros only |
-| M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | TODO (protocol known) |
+| M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: Macros and System (mouse, scroll, DPI); Commands, Keys and Actions to do |
+| M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | PARTIAL: switch in device settings; mode read verified, switching not tried on the device |
 | M9 | Macros: No Repeat, Repeat While Holding, Toggle, Sequence (press/hold/release), standard or recorded delays | CFG; UI | PASS: engine replays G HUB timings (`macro test`) |
 | M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | TODO |
 
@@ -41,7 +41,7 @@ Evidence key:
 | K1 | Per-key Freestyle with brush/select, colour picker, quick groups, colours on device | UI; CAP 8080 | PASS: editor writes and reads back all 111 keys |
 | K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; 8070 info | PARTIAL: Off, Fixed and Cycle work; Wave, Breathing and Ripple params not captured |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
-| K4 | FN key inversion | DB `fnInversion`; UI settings | TODO |
+| K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
 | K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | TODO: needs the divert event format |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | TODO (protocol known) |
 | K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
@@ -53,9 +53,10 @@ Evidence key:
 | --- | --- | --- | --- |
 | T1 | Per-key Freestyle | UI; CAP 8081 | PASS: writes ranges, including modifiers at 0x68–0x6F |
 | T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list | PARTIAL: Fixed and Off work (by painting keys) |
+| T2b | Lighting kept through idle, wake and reconnect | CAP 8071 event 1, receiver 0x41 | PARTIAL: keeper re-sends like G HUB; idle seen live; wake repaint tested directly, wake event not yet seen live |
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: entry format not decoded |
 | T4 | Game Mode | UI | TODO: 4523 not captured |
-| T5 | Battery level and estimated hours | UI | TODO |
+| T5 | Battery level and estimated hours | UI | PARTIAL: level from 1004 (canvas and settings); hours not shown |
 | T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | TODO (protocol known) |
 | T7 | Startup effect, PC-state lighting | UI | TODO |
 
@@ -68,3 +69,6 @@ Evidence key:
 | A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | TODO |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |
+| A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen |
+| A7 | MCP settings inside LogiMagic (LogiMagic-only) | — | PASS: access switch, commands to copy, connection test, client list, tool list |
+| A8 | Device firmware shown | UI settings; feature 0003 | PASS: all three devices |

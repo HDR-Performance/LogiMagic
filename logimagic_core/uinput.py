@@ -4,7 +4,8 @@ import os
 import struct
 import time
 
-EV_SYN, EV_KEY = 0x00, 0x01
+EV_SYN, EV_KEY, EV_REL = 0x00, 0x01, 0x02
+REL_HWHEEL, REL_WHEEL = 0x06, 0x08
 SYN_REPORT = 0
 
 BTN_LEFT, BTN_RIGHT, BTN_MIDDLE, BTN_SIDE, BTN_EXTRA = 0x110, 0x111, 0x112, 0x113, 0x114
@@ -14,6 +15,7 @@ MOUSE_BUTTONS = {1: BTN_LEFT, 2: BTN_RIGHT, 3: BTN_MIDDLE, 4: BTN_SIDE, 5: BTN_E
 
 UI_SET_EVBIT = 0x40045564
 UI_SET_KEYBIT = 0x40045565
+UI_SET_RELBIT = 0x40045566
 UI_DEV_CREATE = 0x5501
 UI_DEV_DESTROY = 0x5502
 
@@ -28,6 +30,9 @@ class VirtualInput:
         fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
         for code in list(keys) + list(MOUSE_BUTTONS.values()):
             fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
+        fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_REL)
+        for code in (REL_HWHEEL, REL_WHEEL):
+            fcntl.ioctl(self.fd, UI_SET_RELBIT, code)
         # Legacy uinput_user_dev: name[80], input_id (4 x u16), ff_effects_max,
         # absmax/absmin/absfuzz/absflat[64].
         user_dev = struct.pack("80sHHHHi", name.encode()[:79], 0x06, 0x1D50, 0x4C4D, 1, 0)
@@ -36,10 +41,10 @@ class VirtualInput:
         fcntl.ioctl(self.fd, UI_DEV_CREATE)
         time.sleep(0.05)  # let the compositor pick up the new device
 
-    def emit(self, code, value):
+    def emit(self, code, value, kind=EV_KEY):
         now = time.time()
         sec, usec = int(now), int((now % 1) * 1_000_000)
-        os.write(self.fd, EVENT.pack(sec, usec, EV_KEY, code, value))
+        os.write(self.fd, EVENT.pack(sec, usec, kind, code, value))
         os.write(self.fd, EVENT.pack(sec, usec, EV_SYN, SYN_REPORT, 0))
 
     def close(self):

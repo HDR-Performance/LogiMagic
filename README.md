@@ -93,52 +93,99 @@ Needs PySide6 (`pacman -S pyside6` on Arch and Omarchy).
 ./logimagic gui
 ```
 
-The window connects to the LogiMagic service, or starts one for as long as
-it's open. **Devices** shows each device with lighting presets. **Macro Dev**
-is the test bench:
+The window follows G HUB's layout, with LogiMagic's own artwork and icons.
+It connects to the LogiMagic service, or starts one for as long as it's
+open.
 
-- the **Test input** switch (see below);
-- **Mouse buttons:** start or stop the G502 bindings;
-- **Run a macro:** "Type into key pad", or "Click in 3 s" while you hover
-  over the mouse pad;
-- the **keyboard pad** records every key it receives;
-- the **mouse pad** counts clicks per button and shows the clicks per second
-  of the last burst;
-- **Live events** shows physical button presses, what macros sent, and what
-  the pads received.
+- **Devices:** a card per device with a preview in its current colours.
+  Click a card, or one of its buttons, to open the device.
+- **Device page:** a left rail, a side panel and the device canvas.
+  - **Sensitivity** (G502): up to 5 DPI levels, a default level, and DPI
+    shift in amber. The slider is linear to 4000 DPI and compressed above,
+    like G HUB's. Also the report rate.
+  - **Assignments** (G502): click a button or its callout on the mouse
+    (View 1 top, View 2 side), then pick a macro or a System action (clicks,
+    back and forward, horizontal scroll, DPI up, down, cycle, shift or
+    default). **Use default** undoes it. Keyboard assignments aren't decoded
+    yet.
+  - **LIGHTSYNC:** Presets (Fixed, Cycle, Off, per zone) and Freestyle
+    (paint brush or select per key, quick groups, colours on device).
+  - **Settings** (gear at the bottom): firmware, battery, report rate, FN
+    inversion (G512), on-board memory mode and start-up behaviour (G502).
+- **Macro Dev:** the test bench.
+  - The **Test input** switch (see below).
+  - **Mouse buttons:** start or stop the G502 assignments.
+  - **Run a macro:** "Type into key pad", or "Click in 3 s" while you hover
+    over the mouse pad.
+  - The **keyboard pad** records every key it receives.
+  - The **mouse pad** counts clicks per button and the clicks per second of
+    the last burst.
+  - **Live events** shows button presses, macro output, pad input, and
+    lighting, DPI and keeper events.
+- **Settings** (gear, top right):
+  - **General:** start the service at login (a systemd user service), and
+    run G502 assignments when it starts.
+  - **MCP & agents:** everything needed to connect an agent: a switch for
+    MCP access, the test-input switch, commands to copy for Claude Code and
+    Codex, a JSON config for any MCP client, a **Test connection** button,
+    the programs connected now, and every tool an agent can use.
+  - **About.**
+
+Esc goes back, as in G HUB.
 
 Smoke check: switch on Test input, choose `lm rep`, set 1000 ms and press
 "Click in 3 s" with the cursor over the mouse pad. The pad shows about 10
 clicks/s.
 
-## Service and MCP (for testing with an agent)
+## Lighting that stays on
 
-`logimagic service` runs in the background. It owns the devices, plays
-macros and runs button bindings. It accepts commands on a socket only your
-user can open (`$XDG_RUNTIME_DIR/logimagic.sock`) and keeps an event log:
-physical button presses, every key and click a macro sends, test-pad input
-and lighting changes.
+The G515 doesn't keep software lighting on its own. When it goes idle it
+reports so, and G HUB answers by re-sending the frame at half brightness;
+on the next keypress it re-sends it at full brightness (see
+`hidpp-protocol-notes.md`). The LogiMagic service does the same, and also
+re-sends the frame when the keyboard reconnects. Its events show as
+"g515 reported idle" or "wake" followed by "re-applied".
+
+The service also keeps the whole G515 frame, because the keyboard can't
+report its colours. It re-applies every device's lighting, the G502 DPI and
+the report rate when it starts.
+
+## Service and MCP (for agents)
+
+`logimagic service` runs in the background. It owns the devices, keeps
+their lighting, runs the G502 assignments and plays macros. It accepts
+commands on a socket only your user can open
+(`$XDG_RUNTIME_DIR/logimagic.sock`) and keeps an event log.
 
 `logimagic mcp` is an MCP server on stdio that forwards to the service, so
-any MCP client on this computer can attach. It never listens on the network.
-For Claude Code:
+any MCP client on this computer can attach. It never listens on the
+network. The **Settings → MCP & agents** page shows the exact commands for
+this computer. For Claude Code:
 
 ```sh
 claude mcp add logimagic -- /path/to/logimagic mcp
 ```
 
-Tools: `status`, `list_macros`, `run_macro`, `type_text`, `send_click`,
-`get_events`, `start_bindings`, `stop_bindings` and `set_color`.
+Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_keys`,
+`get_assignments`, `assign`, `set_dpi_levels`, `set_dpi`, `set_report_rate`,
+`set_fn_inversion`, `list_macros`, `run_macro`, `type_text`, `send_click`,
+`get_events`, `start_bindings`, `stop_bindings`, `get_settings` and
+`list_clients`.
 
-Anything that types or clicks needs **test input** switched on, and only you
-can do that, from the LogiMagic window or with `logimagic allow-input 600`.
-An MCP client can't switch it on. It turns off by itself after the time you
-give (10 minutes by default). Input goes to the focused window, so click
-into the Macro Dev test pad first.
+What you control:
 
-Smoke check: start `logimagic service`. Through `logimagic mcp`, the
-`status` tool lists the devices, and `run_macro` fails with "test input is
-off".
+- **MCP access:** off, every agent request fails. Agents can't change this
+  setting.
+- **Test input:** anything that types or clicks needs it switched on. Only
+  you can do that, in the window or with `logimagic allow-input 600`. It
+  turns off by itself after 10 minutes. Input goes to the focused window.
+
+Settings live in `~/.config/logimagic/`: `macros.json`, `bindings.json`,
+`lighting.json` and `settings.json`.
+
+Smoke check: in **Settings → MCP & agents**, press **Test connection**. It
+reports 20 tools and the connected devices. From a terminal, the `status`
+tool lists the devices, and `run_macro` fails with "test input is off".
 
 ## License
 

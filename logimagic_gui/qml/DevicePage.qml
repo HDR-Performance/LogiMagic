@@ -2,29 +2,30 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// One device: a left rail like G HUB's (Lighting, Assignments), the
-// LIGHTSYNC-style panel, and the device canvas.
+// One device, laid out like G HUB: a left icon rail, a 330 px panel for the
+// chosen section, and the device canvas with callouts.
 Item {
     id: page
-    required property QtObject theme
     signal back
 
-    property int panelTab: 0          // 0 presets, 1 freestyle
+    // section: "sensitivity" | "assignments" | "lighting" | "settings"
+    property string section: "lighting"
+    readonly property string device: backend.lightDevice
+    readonly property bool isMouse: device === "g502"
+    readonly property var sections: isMouse ? ["sensitivity", "assignments", "lighting"]
+                                            : ["lighting", "assignments", "gamemode"]
+    readonly property var sectionNames: ({ sensitivity: "Sensitivity", assignments: "Assignments",
+                                           lighting: "LIGHTSYNC", gamemode: "Game mode", settings: "Settings" })
+
+    // shared by the lighting panel and the keyboard canvas
+    property int lightTab: 0
     property bool brush: true
     property color paintColor: "#ff3030"
     property var selected: ({})
     property string zone: "all"
     property string effect: "fixed"
-
-    readonly property bool perKey: backend.perKey
-    readonly property var effectsForZone: {
-        var ids = []
-        for (var i = 0; i < backend.lightZones.length; i++) {
-            var z = backend.lightZones[i]
-            if (page.zone === "all" || z.name === page.zone) ids = ids.concat(z.effects)
-        }
-        return ids
-    }
+    property string button: ""          // selected G502 button
+    property int mouseView: 1
 
     function hex(c) { return c.toString().slice(1, 7) }
     function selectedList() { return Object.keys(selected).map(Number) }
@@ -33,317 +34,205 @@ Item {
         for (var i = 0; i < list.length; i++) s[String(list[i])] = true
         selected = s
     }
-    function applyPreset() {
-        if (effect === "off") backend.applyEffect(zone, "off", "", 0, 0)
-        else if (effect === "cycle") backend.applyEffect(zone, "cycle", "", periodSlider.value, brightSlider.value)
-        else backend.applyEffect(zone, "fixed", hex(paintColor), 0, 0)
-    }
-
-    component Rail: Rectangle {
-        property string glyph
-        property string tip
-        property bool active: false
-        signal clicked
-        width: 48; height: 48; radius: 10
-        color: active ? page.theme.accent : "transparent"
-        opacity: enabled ? 1 : 0.35
-        Text {
-            anchors.centerIn: parent
-            text: parent.glyph
-            color: parent.active ? "#06121a" : page.theme.text
-            font.pixelSize: 20
-        }
-        ToolTip.visible: hover.containsMouse
-        ToolTip.text: tip
-        MouseArea { id: hover; anchors.fill: parent; hoverEnabled: true; onClicked: parent.clicked() }
-    }
-    component TabText: Text {
-        property bool active
-        signal clicked
-        color: active ? page.theme.text : page.theme.muted
-        font.family: page.theme.font
-        font.pixelSize: 14
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
-        Rectangle {
-            anchors.top: parent.bottom; anchors.topMargin: 4
-            width: parent.width; height: 2; color: page.theme.accent
-            visible: parent.active
-        }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
-    }
-    component Small: Text {
-        color: page.theme.muted
-        font.family: page.theme.font
-        font.pixelSize: 12
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: 1
-    }
-    component Chip: Rectangle {
-        id: chip
-        property string label
-        property bool on: false
-        signal clicked
-        implicitWidth: chipText.implicitWidth + 24
-        implicitHeight: 30
-        radius: 15
-        color: on ? page.theme.accent : page.theme.panelRaised
-        Text {
-            id: chipText
-            anchors.centerIn: parent
-            text: chip.label
-            color: chip.on ? "#06121a" : page.theme.text
-            font.family: page.theme.font
-            font.pixelSize: 12
-            font.weight: Font.DemiBold
-        }
-        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: chip.clicked() }
+    function open(name) {
+        section = name || (isMouse ? "sensitivity" : "lighting")
+        button = ""
+        selected = ({})
+        lightTab = 0
     }
 
     RowLayout {
         anchors.fill: parent
-        spacing: 18
+        spacing: 0
 
         // ---- left rail --------------------------------------------------
-        Column {
-            Layout.alignment: Qt.AlignTop
-            spacing: 14
-            Rail { glyph: "←"; tip: "All devices"; onClicked: page.back() }
-            Item { width: 1; height: 10 }
-            Rail { glyph: "✺"; tip: "Lighting"; active: true }
-            Rail { glyph: "⊞"; tip: "Assignments (coming next)"; enabled: false }
-            Rail { glyph: "⚙"; tip: "Device settings (coming next)"; enabled: false }
+        Rectangle {
+            Layout.preferredWidth: 64
+            Layout.fillHeight: true
+            color: Theme.background
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.topMargin: 6
+                anchors.bottomMargin: 10
+                spacing: 6
+                RailButton { icon: "back"; tip: "Back to devices (Esc)"; onClicked: page.back() }
+                Item { Layout.preferredHeight: 12 }
+                Repeater {
+                    model: page.sections
+                    delegate: RailButton {
+                        required property string modelData
+                        icon: modelData
+                        tip: page.sectionNames[modelData] + (modelData === "gamemode" ? " (not built yet)" : "")
+                        active: page.section === modelData
+                        enabled: modelData !== "gamemode"
+                        onClicked: page.section = modelData
+                    }
+                }
+                Item { Layout.fillHeight: true }
+                RailButton { icon: "settings"; tip: "Device settings"; active: page.section === "settings"; onClicked: page.section = "settings" }
+            }
         }
 
-        // ---- LIGHTSYNC panel --------------------------------------------
+        // ---- panel --------------------------------------------------------
         Rectangle {
-            Layout.preferredWidth: 360
+            visible: page.section !== "settings"
+            Layout.preferredWidth: 340
             Layout.fillHeight: true
-            radius: page.theme.radius
-            color: page.theme.panel
-            border.color: page.theme.line
+            color: Theme.panel
 
             Flickable {
                 anchors.fill: parent
                 anchors.margins: 22
-                contentHeight: panelColumn.implicitHeight
+                contentHeight: panelColumn.implicitHeight + 20
                 clip: true
-
                 Column {
                     id: panelColumn
                     width: parent.width
-                    spacing: 18
-
+                    spacing: 20
                     Text {
-                        text: "Lighting"
-                        color: page.theme.text
-                        font.family: page.theme.font
-                        font.pixelSize: 24
-                        font.weight: Font.DemiBold
+                        text: page.sectionNames[page.section] || ""
+                        color: Theme.text; font.family: Theme.font; font.pixelSize: 22; font.weight: Font.DemiBold
                     }
-                    Row {
-                        spacing: 22
-                        TabText { text: "Presets"; active: page.panelTab === 0; onClicked: page.panelTab = 0 }
-                        TabText {
-                            text: "Freestyle"; visible: page.perKey
-                            active: page.panelTab === 1; onClicked: page.panelTab = 1
-                        }
-                    }
-
-                    // -- presets --
-                    Column {
-                        visible: page.panelTab === 0
+                    Loader {
                         width: parent.width
-                        spacing: 14
-                        Small { text: "Zone"; visible: backend.lightZones.length > 1 }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            visible: backend.lightZones.length > 1
-                            Chip { label: "All"; on: page.zone === "all"; onClicked: page.zone = "all" }
-                            Repeater {
-                                model: backend.lightZones
-                                delegate: Chip {
-                                    required property var modelData
-                                    label: modelData.name.charAt(0).toUpperCase() + modelData.name.slice(1)
-                                    on: page.zone === modelData.name
-                                    onClicked: page.zone = modelData.name
-                                }
-                            }
-                        }
-                        Small { text: "Effect" }
-                        Flow {
-                            width: parent.width; spacing: 8
-                            Chip {
-                                label: "Fixed"; on: page.effect === "fixed"
-                                onClicked: { page.effect = "fixed"; page.applyPreset() }
-                            }
-                            Chip {
-                                label: "Color cycle"; on: page.effect === "cycle"
-                                visible: page.effectsForZone.indexOf(3) >= 0
-                                onClicked: { page.effect = "cycle"; page.applyPreset() }
-                            }
-                            Chip {
-                                label: "Off"; on: page.effect === "off"
-                                onClicked: { page.effect = "off"; page.applyPreset() }
-                            }
-                        }
-                        ColorPicker {
-                            theme: page.theme
-                            visible: page.effect === "fixed"
-                            color: page.paintColor
-                            onPicked: (value) => { page.paintColor = value; page.applyPreset() }
-                        }
-                        Column {
-                            visible: page.effect === "cycle"
-                            width: parent.width
-                            spacing: 6
-                            Small { text: "Rate  " + (periodSlider.value / 1000).toFixed(1) + " s" }
-                            Slider {
-                                id: periodSlider
-                                width: parent.width
-                                from: 1000; to: 20000; stepSize: 500; value: 8000
-                                onMoved: page.applyPreset()
-                            }
-                            Small { text: "Brightness  " + brightSlider.value + "%" }
-                            Slider {
-                                id: brightSlider
-                                width: parent.width
-                                from: 1; to: 100; stepSize: 1; value: 100
-                                onMoved: page.applyPreset()
-                            }
-                        }
+                        active: page.section === "lighting"
+                        visible: active
+                        sourceComponent: LightingPanel { ctx: page }
                     }
-
-                    // -- freestyle --
-                    Column {
-                        visible: page.panelTab === 1
+                    Loader {
                         width: parent.width
-                        spacing: 14
-                        Small { text: "Selection mode" }
-                        Row {
-                            spacing: 8
-                            Chip { label: "Brush"; on: page.brush; onClicked: page.brush = true }
-                            Chip { label: "Select"; on: !page.brush; onClicked: page.brush = false }
-                        }
-                        Small { text: "Color" }
-                        ColorPicker {
-                            theme: page.theme
-                            color: page.paintColor
-                            onPicked: (value) => {
-                                page.paintColor = value
-                                if (!page.brush && page.selectedList().length)
-                                    backend.paintKeys(page.selectedList(), page.hex(value))
-                            }
-                        }
-                        Row {
-                            spacing: 8
-                            visible: !page.brush
-                            Chip {
-                                label: "Color selection"
-                                on: true
-                                onClicked: backend.paintKeys(page.selectedList(), page.hex(page.paintColor))
-                            }
-                            Chip { label: "Select all"; onClicked: page.setSelected(backend.layoutKeys.map(k => k.usage), false) }
-                            Chip { label: "Clear"; onClicked: page.selected = ({}) }
-                        }
-                        Small { text: "Colors on device" }
-                        Repeater {
-                            model: backend.colorsOnDevice
-                            delegate: Row {
-                                required property var modelData
-                                spacing: 10
-                                Rectangle {
-                                    width: 22; height: 22; radius: 11
-                                    color: "#" + modelData.hex
-                                    border.color: page.theme.line
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: "#" + modelData.hex.toUpperCase() + "   " + modelData.count + " keys"
-                                    color: page.theme.text
-                                    font.family: page.theme.font
-                                    font.pixelSize: 13
-                                }
-                                MouseArea {
-                                    width: 220; height: 22
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: { page.brush = false; page.setSelected(modelData.usages, false) }
-                                }
-                            }
-                        }
+                        active: page.section === "sensitivity"
+                        visible: active
+                        sourceComponent: SensitivityPanel {}
+                    }
+                    Loader {
+                        width: parent.width
+                        active: page.section === "assignments"
+                        visible: active
+                        sourceComponent: AssignmentsPanel { ctx: page }
                     }
                 }
             }
         }
 
-        // ---- device canvas ----------------------------------------------
-        ColumnLayout {
+        // ---- canvas -------------------------------------------------------
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            color: Theme.canvas
 
-            RowLayout {
-                Text {
-                    text: backend.lightName
-                    color: page.theme.text
-                    font.family: page.theme.font
-                    font.pixelSize: 30
-                    font.weight: Font.DemiBold
-                }
-                Item { Layout.fillWidth: true }
-                Text {
-                    text: backend.lightStatus
-                    color: page.theme.muted
-                    font.family: page.theme.font
-                    font.pixelSize: 13
-                }
-            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 14
 
-            KeyboardView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: page.perKey
-                theme: page.theme
-                keys: backend.layoutKeys
-                colors: backend.keyColors
-                selected: page.selected
-                onKeyTouched: (usage, first) => {
-                    if (page.panelTab !== 1) page.panelTab = 1
-                    if (page.brush) {
-                        backend.paintKeys([usage], page.hex(page.paintColor))
-                    } else {
-                        var s = Object.assign({}, page.selected)
-                        if (first && s[String(usage)]) delete s[String(usage)]
-                        else s[String(usage)] = true
-                        page.selected = s
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: backend.lightName
+                        color: Theme.text; font.family: Theme.font; font.pixelSize: 28; font.weight: Font.DemiBold
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: backend.lightStatus
+                        color: Theme.muted; font.family: Theme.font; font.pixelSize: 13
+                    }
+                    Row {                                  // battery, top right like G HUB
+                        visible: backend.deviceInfo.battery !== undefined
+                        spacing: 6
+                        Icon { name: "battery"; size: 20; color: Theme.textSoft; anchors.verticalCenter: parent.verticalCenter }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: backend.deviceInfo.battery ? backend.deviceInfo.battery.percent + "%" : ""
+                            color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 14
+                        }
                     }
                 }
-            }
 
-            // G502: a drawing of the two lit zones
-            MouseView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                visible: !page.perKey
-                theme: page.theme
-                primary: backend.zoneColor("primary")
-                logo: backend.zoneColor("logo")
-            }
+                DeviceSettingsView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: page.section === "settings"
+                }
 
-            Flow {
-                Layout.fillWidth: true
-                spacing: 10
-                visible: page.perKey && page.panelTab === 1
-                Small { text: "Quick group"; anchors.verticalCenter: undefined }
-                Repeater {
-                    model: backend.quickGroups
-                    delegate: Chip {
-                        required property var modelData
-                        label: modelData.name
-                        onClicked: {
-                            if (page.brush) backend.paintKeys(modelData.usages, page.hex(page.paintColor))
-                            else page.setSelected(modelData.usages, false)
+                KeyboardView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !page.isMouse && page.section !== "settings"
+                    theme: Theme
+                    keys: backend.layoutKeys
+                    colors: backend.keyColors
+                    selected: page.selected
+                    interactive: page.section === "lighting"
+                    onKeyTouched: (usage, first) => {
+                        if (page.lightTab !== 1) page.lightTab = 1
+                        if (page.brush) {
+                            backend.paintKeys([usage], page.hex(page.paintColor))
+                        } else {
+                            var s = Object.assign({}, page.selected)
+                            if (first && s[String(usage)]) delete s[String(usage)]
+                            else s[String(usage)] = true
+                            page.selected = s
                         }
+                    }
+                }
+
+                MouseCanvas {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: page.isMouse && page.section !== "settings"
+                    view: page.mouseView
+                    callouts: page.section === "assignments"
+                    assignments: backend.assignments
+                    selected: page.button
+                    primary: backend.zoneColor("primary")
+                    logo: backend.zoneColor("logo")
+                    onButtonClicked: (b) => page.button = b
+                }
+
+                // under the canvas: quick groups (keyboards) or view switch (mouse)
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    visible: !page.isMouse && page.section === "lighting" && page.lightTab === 1
+                    SectionLabel { text: "Quick select"; height: 32; verticalAlignment: Text.AlignVCenter }
+                    Repeater {
+                        model: backend.quickGroups
+                        delegate: Chip {
+                            required property var modelData
+                            label: modelData.name
+                            onClicked: {
+                                if (page.brush) backend.paintKeys(modelData.usages, page.hex(page.paintColor))
+                                else page.setSelected(modelData.usages, false)
+                            }
+                        }
+                    }
+                }
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 8
+                    visible: page.isMouse && page.section === "assignments"
+                    Chip { label: "View 1"; on: page.mouseView === 1; onClicked: page.mouseView = 1 }
+                    Chip { label: "View 2"; on: page.mouseView === 2; onClicked: page.mouseView = 2 }
+                }
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 18
+                    visible: page.isMouse && page.section === "sensitivity"
+                    Repeater {
+                        model: backend.deviceInfo.dpi_levels ? backend.deviceInfo.dpi_levels.dpi_levels : []
+                        delegate: Text {
+                            required property int index
+                            required property var modelData
+                            text: modelData
+                            color: index === backend.deviceInfo.dpi_index ? Theme.text : Theme.muted
+                            font.family: Theme.font; font.pixelSize: 22; font.weight: Font.DemiBold
+                            font.underline: index === backend.deviceInfo.dpi_levels.dpi_default
+                        }
+                    }
+                    Text {
+                        text: "◆ " + (backend.deviceInfo.dpi_levels ? backend.deviceInfo.dpi_levels.dpi_shift : "")
+                        color: Theme.dpi; font.family: Theme.font; font.pixelSize: 22; font.weight: Font.DemiBold
                     }
                 }
             }

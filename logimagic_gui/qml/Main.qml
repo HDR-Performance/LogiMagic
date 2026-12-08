@@ -2,85 +2,92 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
+// Window layout follows G HUB: black, a top bar with the logo and sections on
+// the left and settings on the right; device pages fill the window.
 ApplicationWindow {
     id: window
-    width: 1200
+    width: 1280
     height: 820
-    minimumWidth: 980
-    minimumHeight: 700
+    minimumWidth: 1024
+    minimumHeight: 768
     visible: true
     title: "LogiMagic"
-    color: theme.background
+    color: Theme.background
 
-    property int currentTab: 0
+    // "home" | "device" | "macrodev" | "settings"
+    property string page: "home"
+    property int currentTab: 0          // kept for LOGIMAGIC_TAB screenshots
+    onCurrentTabChanged: page = currentTab === 1 ? "macrodev" : "home"
 
-    QtObject {
-        id: theme
-        readonly property color background: "#0d0e11"
-        readonly property color panel: "#17191e"
-        readonly property color panelRaised: "#20232a"
-        readonly property color line: "#2b2f37"
-        readonly property color text: "#eceef2"
-        readonly property color muted: "#8b919c"
-        readonly property color accent: "#4cc2ff"
-        readonly property color good: "#3ecf8e"
-        readonly property color warn: "#f5a524"
-        readonly property color bad: "#f2555a"
-        readonly property int radius: 10
-        readonly property string font: "Inter, Noto Sans, sans-serif"
+    function openDevice(id, section) {
+        backend.openDevice(id)
+        devicePage.open(section)
+        page = "device"
+    }
+    function goBack() {
+        if (page === "device") backend.closeDevice()
+        page = "home"
+    }
+
+    Shortcut { sequence: "Esc"; enabled: window.page !== "home"; onActivated: window.goBack() }
+    Connections {
+        target: backend
+        function onLightingChanged() { if (backend.lightDevice !== "" && window.page !== "device") window.page = "device" }
+    }
+
+    component NavItem: Item {
+        id: nav
+        property string label
+        property bool active
+        signal clicked
+        implicitWidth: navText.implicitWidth
+        implicitHeight: 56
+        Text {
+            id: navText
+            anchors.centerIn: parent
+            text: nav.label
+            color: nav.active ? Theme.text : (navArea.containsMouse ? Theme.textSoft : Theme.muted)
+            font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold
+        }
+        Rectangle {
+            anchors.bottom: parent.bottom; anchors.bottomMargin: 10
+            width: parent.width; height: 2; color: Theme.accent
+            visible: nav.active
+        }
+        MouseArea { id: navArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: nav.clicked() }
     }
 
     header: Rectangle {
-        height: 64
-        color: theme.background
+        height: 56
+        color: Theme.background
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 28
-            anchors.rightMargin: 28
+            anchors.leftMargin: 24
+            anchors.rightMargin: 16
             spacing: 28
 
-            Text {
-                text: "LogiMagic"
-                color: theme.text
-                font.family: theme.font
-                font.pixelSize: 22
-                font.weight: Font.DemiBold
-            }
-
-            Repeater {
-                model: ["Devices", "Macro Dev"]
-                delegate: Item {
-                    required property string modelData
-                    required property int index
-                    implicitWidth: label.implicitWidth
-                    implicitHeight: 64
-
-                    Text {
-                        id: label
-                        anchors.centerIn: parent
-                        text: modelData
-                        color: window.currentTab === index ? theme.text : theme.muted
-                        font.family: theme.font
-                        font.pixelSize: 15
-                        font.weight: Font.Medium
+            Row {
+                spacing: 10
+                Rectangle {           // our mark: a rounded square with an "L"
+                    width: 26; height: 26; radius: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: Theme.accent }
+                        GradientStop { position: 1; color: Theme.secondary }
                     }
-                    Rectangle {
-                        anchors.bottom: parent.bottom
-                        anchors.bottomMargin: 12
-                        width: parent.width
-                        height: 2
-                        radius: 1
-                        color: theme.accent
-                        visible: window.currentTab === index
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: { window.currentTab = index; if (index === 0) backend.closeDevice() }
-                    }
+                    Text { anchors.centerIn: parent; text: "L"; color: "white"; font.family: Theme.font; font.pixelSize: 15; font.weight: Font.Black }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "LogiMagic"
+                    color: Theme.text; font.family: Theme.font; font.pixelSize: 18; font.weight: Font.DemiBold
                 }
             }
+            NavItem { label: "Devices"; active: window.page === "home" || window.page === "device"; onClicked: window.goBack() }
+            NavItem { label: "Macro Dev"; active: window.page === "macrodev"; onClicked: { backend.closeDevice(); window.page = "macrodev" } }
 
             Item { Layout.fillWidth: true }
 
@@ -89,29 +96,33 @@ ApplicationWindow {
                 Rectangle {
                     width: 8; height: 8; radius: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    color: backend.connected ? theme.good : theme.bad
+                    color: backend.connected ? Theme.good : Theme.bad
                 }
                 Text {
-                    text: backend.connected ? "Service connected" : "Service not running"
-                    color: theme.muted
-                    font.family: theme.font
-                    font.pixelSize: 13
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (backend.connected ? "Service running" : "Service not running")
+                          + (backend.mcpClientCount > 0 ? "  ·  " + backend.mcpClientCount + " agent" + (backend.mcpClientCount > 1 ? "s" : "") + " connected" : "")
+                    color: Theme.muted; font.family: Theme.font; font.pixelSize: 12
                 }
+            }
+            RailButton {
+                icon: "settings"
+                tip: "Settings"
+                active: window.page === "settings"
+                onClicked: { backend.closeDevice(); window.page = "settings" }
             }
         }
     }
 
     StackLayout {
         anchors.fill: parent
-        anchors.margins: 24
-        anchors.topMargin: 8
-        currentIndex: window.currentTab
+        currentIndex: ({ home: 0, device: 1, macrodev: 2, settings: 3 })[window.page]
 
-        StackLayout {
-            currentIndex: backend.lightDevice === "" ? 0 : 1
-            DevicesPage { theme: theme }
-            DevicePage { theme: theme; onBack: backend.closeDevice() }
+        DevicesPage { onOpen: (id, section) => window.openDevice(id, section) }
+        DevicePage { id: devicePage; objectName: "devicePage"; onBack: window.goBack() }
+        Item {
+            MacroDev { anchors.fill: parent; anchors.margins: 24; theme: Theme }
         }
-        MacroDev { theme: theme }
+        SettingsPage {}
     }
 }

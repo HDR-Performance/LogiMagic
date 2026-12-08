@@ -5,10 +5,11 @@ import QtQuick.Layouts
 // Home screen: one large card per device with a live preview and quick buttons.
 Item {
     id: page
-    required property QtObject theme
+    property QtObject theme: Theme
+    signal open(string id, string section)
 
     readonly property int count: Math.max(1, backend.devices.length)
-    readonly property real cardWidth: Math.min(780, (width - (count - 1) * 24) / count)
+    readonly property real cardWidth: Math.min(780, (width - 80 - (count - 1) * 24) / count)
     readonly property real cardHeight: Math.min(640, height - 40)
 
     component Quick: Rectangle {
@@ -24,7 +25,7 @@ Item {
             id: quickText
             anchors.centerIn: parent
             text: quick.label
-            color: quickArea.containsMouse && quick.enabled ? "#06121a" : page.theme.text
+            color: page.theme.text
             font.family: page.theme.font
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -36,6 +37,12 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onClicked: quick.clicked()
         }
+    }
+
+    Rectangle {       // empty state, as G HUB words it for us
+        anchors.centerIn: parent
+        visible: backend.devices.length === 0
+        Text { anchors.centerIn: parent; text: "Connect your Logitech G gear"; color: Theme.muted; font.family: Theme.font; font.pixelSize: 18 }
     }
 
     Row {
@@ -51,7 +58,7 @@ Item {
                 readonly property bool isMouse: deviceId === "g502"
                 width: page.cardWidth
                 height: page.cardHeight
-                radius: 16
+                radius: 8
                 color: hover.containsMouse && modelData.connected ? page.theme.panelRaised : page.theme.panel
                 border.color: hover.containsMouse ? page.theme.accent : page.theme.line
                 opacity: modelData.connected ? 1 : 0.5
@@ -62,7 +69,7 @@ Item {
                     hoverEnabled: true
                     enabled: card.modelData.connected
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: backend.openDevice(card.deviceId)
+                    onClicked: page.open(card.deviceId, "")
                 }
 
                 ColumnLayout {
@@ -98,11 +105,11 @@ Item {
                             keys: backend.layoutFor(card.deviceId)
                             colors: { backend.testInputLeft; return backend.previewColors(card.deviceId) }
                         }
-                        MouseView {
+                        MouseCanvas {
                             anchors.fill: parent
                             anchors.margins: 10
                             visible: card.isMouse
-                            theme: page.theme
+                            callouts: false
                             primary: { backend.testInputLeft; return backend.previewZone("g502", "primary") }
                             logo: { backend.testInputLeft; return backend.previewZone("g502", "logo") }
                         }
@@ -111,9 +118,10 @@ Item {
                     Row {
                         spacing: 10
                         enabled: card.modelData.connected
-                        Quick { label: "Lighting"; onClicked: backend.openDevice(card.deviceId) }
-                        Quick { label: "Assignments"; enabled: false }
-                        Quick { label: "Settings"; enabled: false }
+                        Quick { label: "Sensitivity"; visible: card.isMouse; onClicked: page.open(card.deviceId, "sensitivity") }
+                        Quick { label: "Assignments"; onClicked: page.open(card.deviceId, "assignments") }
+                        Quick { label: "LIGHTSYNC"; onClicked: page.open(card.deviceId, "lighting") }
+                        Quick { label: "Settings"; onClicked: page.open(card.deviceId, "settings") }
                     }
                 }
             }

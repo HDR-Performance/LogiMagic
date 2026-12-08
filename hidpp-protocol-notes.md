@@ -111,6 +111,38 @@ Examples:
 - Function 7 `[01 00 00 00 3c 01 2c]` sets the inactivity timers: dim after
   60 s, off after 300 s. This matches the device settings page.
 
+### Keeping the lighting: idle, wake and reconnect
+
+The keyboard doesn't keep software lighting by itself. It reports activity
+with an unsolicited `8071` event (function 1, software ID 0):
+`11 01 09 10 [state]`, where `00` means it went idle and `01` means it is
+active again. G HUB answers every event (capture `g515-session1`, t = 63,
+121 and 204 s):
+
+| Event | G HUB sends |
+| --- | --- |
+| `10 00` idle | `8071` fn5 `[01 03 03]`, then the whole frame at half brightness (`b7de16` becomes `5b6f0b`), then `8081` fn7 |
+| `10 01` active | `8071` fn5 `[01 03 05]`, then the whole frame at full brightness, then `8081` fn7 |
+
+Neither reply selects zone `ff` again. When LogiMagic did, the commit
+failed with error 8 (busy) while the keyboard was idle. So G HUB does the
+dimming itself; the keyboard only reports the state.
+
+When the keyboard reconnects, the receiver sends a HID++ 1.0 `0x41`
+notification for slot 1 (bit 6 of the first parameter clear = link up).
+LogiMagic then repeats the full sequence, including the zone `ff` select.
+
+The `8081` frame can't be read back, so the software must keep the whole
+frame. Sending only the changed keys loses the rest.
+
+### Device information
+
+- `0003` function 1 `[entity]` returns `[type][3-letter name][major BCD][minor BCD][build u16]`.
+  Entity 2 (type 0, application) is `MPK 25.02 build 0013`, which matches
+  `g515_ls_tkl_v25_02_13.dfu`.
+- `1004` (UNIFIED_BATTERY) function 1 returns `[percent][level][charging]`:
+  `61 08 00` is 97%, full (`08`), not charging.
+
 ### Key customization (`1B05`, stored through `8101`)
 
 Remaps are stored as files on the keyboard, not set key by key:
@@ -127,7 +159,29 @@ layers. An empty table is `00 00` (CRC `41d912ff`). With F12 disabled, table 1
 was the 13 bytes `00 01 | 06 01 00 80 00 00 00 80 00 00 00` (CRC `2dc49871`):
 the count is 1, and the 11-byte entry layout is not decoded yet.
 
+## G502 settings (`046d:c08b`)
+
+Read and written by `logimagic_core/device_settings.py`, verified on the mouse:
+
+| Feature | Index | Request | Answer |
+| --- | --- | --- | --- |
+| `2201` ADJUSTABLE_DPI | `0A` | fn1 `[sensor]` DPI list | `0064 e032 6400`: 100 to 25600 in steps of 50 (`e000\|step`) |
+| | | fn2 `[sensor]` | `00 04b0 03e8`: current 1200, default 1000 |
+| | | fn3 `[sensor][dpi u16]` | sets the DPI |
+| `8060` REPORT_RATE | `0B` | fn0 | `8b`: bit *n* is an interval of *n*+1 ms, so 1, 2, 4 and 8 ms |
+| | | fn1 / fn2 `[ms]` | reads / sets the interval |
+| `8100` ONBOARD_PROFILES | `0C` | fn2 | `02`: host mode |
+| `0003` FIRMWARE | `03` | fn1 `[0]` | `U1 27.03 build 0010` |
+
+In host mode the mouse doesn't act on G6 to G11. The `8110` spy reports
+them, and LogiMagic performs the G HUB defaults: G6 DPI shift (held), G7
+DPI down, G9 DPI up, G10 and G11 horizontal scroll.
+
 ## G512 RGB (wired USB, `046d:c33c`)
+
+Also: `40A2` (FN inversion) at index `11`; function 0 returns
+`[enabled][default]` and function 1 `[enabled]` sets it. `8060` at index `08`
+has the same rates as the G502. Firmware: `U1 19.01 build 0014`.
 
 Firmware 119.1.14. Captured on December 8, 2026. It uses older or different
 features than the G515:

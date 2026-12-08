@@ -21,11 +21,36 @@ import socketserver
 import threading
 import time
 
-from . import buttons, hidpp, layouts, lighting, macros
-from .uinput import VirtualInput
+from . import buttons, device_settings, hidpp, layouts, lighting, macros
+from .uinput import EV_REL, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
+KEEPER_SW_ID = 0x0E
+DPI_SW_ID = 0x09
+
+# What each G502 button does when nothing else is assigned. G1-G5 are the
+# mouse's own clicks (native HID, always on). G6-G11 are inert in host mode,
+# so LogiMagic performs the G HUB defaults for them while bindings run.
+G502_DEFAULTS = {
+    "G1": {"system": "primary_click"}, "G2": {"system": "secondary_click"},
+    "G3": {"system": "middle_click"}, "G4": {"system": "back"}, "G5": {"system": "forward"},
+    "G6": {"system": "dpi_shift"}, "G7": {"system": "dpi_down"}, "G8": {"system": "none"},
+    "G9": {"system": "dpi_up"}, "G10": {"system": "scroll_right"}, "G11": {"system": "scroll_left"},
+}
+NATIVE_BUTTONS = {"G1", "G2", "G3", "G4", "G5"}
+SYSTEM_ACTIONS = {
+    "none": "Not assigned", "primary_click": "Primary click", "secondary_click": "Secondary click",
+    "middle_click": "Middle click", "back": "Back", "forward": "Forward",
+    "scroll_left": "Scroll left", "scroll_right": "Scroll right",
+    "dpi_up": "DPI up", "dpi_down": "DPI down", "dpi_cycle": "DPI cycle",
+    "dpi_shift": "DPI shift", "dpi_default": "DPI default",
+}
+DEFAULT_SETTINGS = {
+    "mcp": {"enabled": True},
+    "g502": {"dpi_levels": [1200, 1600, 2000], "dpi_default": 0, "dpi_shift": 2500,  # as in G HUB here
+             "assignments_on_start": True},
+}
 ALLOW_INPUT_DEFAULT_S = 600
 MAX_HOLD_MS = 10_000
 
@@ -99,6 +124,12 @@ class Service:
         self.lock = threading.Lock()
         self.light_locks = {name: threading.Lock() for name in DEVICES}
         self.lighting_state = self._load_lighting()
+        self.keeper_stop = threading.Event()
+        self.settings = self._load_settings()
+        self.clients = {}
+        self.clients_lock = threading.Lock()
+        self.dpi_index = self.settings["g502"]["dpi_default"]
+        self.dpi_shifted = False
 
     # ----- lighting state ----------------------------------------------------
     def _lighting_file(self):
@@ -136,6 +167,145 @@ class Service:
             except Exception as error:
                 self.log.add("error", where=f"restore {name}", message=str(error))
 
+    def desired_frame(self, name):
+        """The full key frame a per-key device should show, from saved state."""
+        state = self.lighting_state.get(name, {})
+        if state.get("mode") == "freestyle" and state.get("frame"):
+            frame = dict.fromkeys((str(k["usage"]) for k in layouts.layout(name)), "000000")
+            frame.update(state["frame"])
+            return frame
+        color = (state.get("zones", {}).get("all") or {}).get("color", "")
+        if color == "off":
+            color = "000000"
+        if len(color) != 6:
+            return {}
+        return {str(k["usage"]): color for k in layouts.layout(name)}
+
+    def _reapply_8081(self, name, idle, reason, attempts=1):
+        """What G HUB does on a G515 idle, wake or reconnect: take control and
+        re-send the frame (half brightness when idle)."""
+        frame = self.desired_frame(name)
+        if not frame:
+            return
+        colors = {int(k): bytes.fromhex(v) for k, v in frame.items()}
+        for attempt in range(attempts):
+            try:
+                with self.light_locks[name], self._open_light(name) as dev:
+                    light = lighting.Lighting(dev)
+                    if reason == "reconnect":
+                        light._keys_8081(colors, None)   # select per-key mode again too
+                    else:
+                        light.repaint_8081(colors, idle=idle)
+                self.log.add("lighting", device=name, color=f"re-applied ({reason})", zone="keys", source="keeper")
+                return
+            except Exception as error:
+                if attempt == attempts - 1:
+                    self.log.add("error", where=f"keeper {name} {reason}", message=str(error))
+                else:
+                    time.sleep(2)
+
+    def _keeper(self, name="g515"):
+        """Hold the receiver open and re-apply lighting when the keyboard asks for it.
+
+        The keyboard sends 8071 event 1 ([01] active, [00] idle) when it
+        wakes or dims, and the receiver sends a 0x41 notification when the
+        keyboard (re)connects. G HUB re-sends control and the frame on each;
+        see hidpp-protocol-notes.md.
+        """
+        product, index = DEVICES[name]
+        rgb_index = None
+        last_reconnect = 0.0
+        while not self.keeper_stop.is_set():
+            nodes = hidpp.find_hidpp_node(product=product)
+            if not nodes:
+                self.keeper_stop.wait(5)
+                continue
+            try:
+                with hidpp.Device(nodes[0], index, sw_id=KEEPER_SW_ID) as dev:
+                    while not self.keeper_stop.is_set():
+                        if rgb_index is None:
+                            try:
+                                rgb_index = dev.feature_index(lighting.RGB_EFFECTS)
+                            except hidpp.HidppError:
+                                self.keeper_stop.wait(5)  # keyboard asleep or off; try later
+                                continue
+                        data = dev.read(1.0)
+                        if not data or len(data) < 5 or data[1] != index:
+                            continue
+                        if data[0] in (hidpp.LONG, hidpp.VERY_LONG) and data[2] == rgb_index and data[3] == 0x10:
+                            active = data[4] == 1
+                            self.log.add("keeper", device=name, event="wake" if active else "idle")
+                            threading.Thread(target=self._reapply_8081, daemon=True,
+                                             args=(name, not active, "wake" if active else "idle")).start()
+                        elif data[0] == hidpp.SHORT and data[2] == 0x41:
+                            linked = not data[4] & 0x40
+                            self.log.add("keeper", device=name, event="link up" if linked else "link down")
+                            if linked and time.monotonic() - last_reconnect > 5:
+                                last_reconnect = time.monotonic()
+                                rgb_index = None       # look the feature up again after a reconnect
+
+                                def later():
+                                    time.sleep(1.5)    # give the keyboard a moment to boot
+                                    self._reapply_8081(name, False, "reconnect", attempts=3)
+                                threading.Thread(target=later, daemon=True).start()
+            except OSError:
+                rgb_index = None
+                self.keeper_stop.wait(2)
+
+    # ----- settings ----------------------------------------------------------
+    def _settings_file(self):
+        return os.path.join(config_dir(), "settings.json")
+
+    def _load_settings(self):
+        settings = json.loads(json.dumps(DEFAULT_SETTINGS))
+        try:
+            with open(self._settings_file()) as f:
+                for section, values in json.load(f).items():
+                    settings.setdefault(section, {}).update(values)
+        except (FileNotFoundError, ValueError):
+            pass
+        return settings
+
+    def _save_settings(self):
+        os.makedirs(config_dir(), exist_ok=True)
+        tmp = self._settings_file() + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.settings, f, indent=1)
+        os.replace(tmp, self._settings_file())
+
+    def _open(self, name, sw_id=DPI_SW_ID):
+        product, index = DEVICES[name]
+        nodes = hidpp.find_hidpp_node(product=product)
+        if not nodes:
+            raise LookupError(f"{name} is not connected")
+        return hidpp.Device(nodes[0], index, sw_id=sw_id)
+
+    def _apply_dpi(self):
+        g502 = self.settings["g502"]
+        levels = g502["dpi_levels"]
+        self.dpi_index = max(0, min(self.dpi_index, len(levels) - 1))
+        dpi = g502["dpi_shift"] if self.dpi_shifted else levels[self.dpi_index]
+        with self._open("g502") as dev:
+            dpi = device_settings.set_dpi(dev, dpi)
+        self.log.add("dpi", device="g502", dpi=dpi, level=self.dpi_index, shifted=self.dpi_shifted)
+        return dpi
+
+    def restore_settings(self):
+        """Put the saved DPI and report rate back after the service starts."""
+        try:
+            self._apply_dpi()
+            rate = self.settings["g502"].get("report_rate")
+            if rate:
+                with self._open("g502") as dev:
+                    device_settings.set_report_rate(dev, rate)
+        except Exception as error:
+            self.log.add("error", where="restore g502", message=str(error))
+        if self.settings["g502"].get("assignments_on_start"):
+            try:
+                self.start_bindings({}, "restore")
+            except Exception as error:
+                self.log.add("error", where="start assignments", message=str(error))
+
     # ----- state -------------------------------------------------------------
     def _macros(self):
         try:
@@ -150,6 +320,34 @@ class Service:
         except FileNotFoundError:
             return {}
 
+    def _save_bindings(self, bindings):
+        path = os.path.join(config_dir(), "bindings.json")
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except (FileNotFoundError, ValueError):
+            data = {}
+        data["g502"] = bindings
+        os.makedirs(config_dir(), exist_ok=True)
+        with open(path + ".tmp", "w") as f:
+            json.dump(data, f, indent=1)
+        os.replace(path + ".tmp", path)
+
+    def assignments(self):
+        """Every G502 button with what it does now: a macro, a system action or its default."""
+        bound = self._bindings()
+        result = {}
+        for button, default in G502_DEFAULTS.items():
+            value = bound.get(button)
+            if isinstance(value, str):
+                result[button] = {"macro": value, "label": value, "custom": True}
+            elif isinstance(value, dict):
+                result[button] = {**value, "label": SYSTEM_ACTIONS.get(value.get("system"), "?"), "custom": True}
+            else:
+                result[button] = {**default, "label": SYSTEM_ACTIONS[default["system"]], "custom": False}
+            result[button]["native"] = button in NATIVE_BUTTONS
+        return result
+
     def _require_input(self):
         if time.monotonic() >= self.allow_input_until:
             raise PermissionError("test input is off; switch on 'Allow test input' in LogiMagic first")
@@ -160,6 +358,7 @@ class Service:
         return {
             "devices": self.devices(params, client),
             "bindings": self._bindings(),
+            "assignments": self.assignments(),
             "bindings_running": bool(self.button_thread and self.button_thread.is_alive()),
             "test_input_allowed": left > 0,
             "test_input_seconds_left": round(left),
@@ -226,33 +425,79 @@ class Service:
         with self.lock:
             if self.button_thread and self.button_thread.is_alive():
                 return {"running": True}
-            bindings, library = self._bindings(), self._macros()
-            if not bindings:
-                raise ValueError("no buttons bound; use 'logimagic bind G8 <macro>'")
-            self.players = {int(b[1:]): macros.Player(library[n], self.output) for b, n in bindings.items()}
+            library = self._macros()
+            self.players = {}
+            for button, value in self._bindings().items():
+                if isinstance(value, str) and value in library:
+                    self.players[int(button[1:])] = macros.Player(library[value], self.output)
             self.button_stop.clear()
             self.button_thread = threading.Thread(target=self._button_loop, daemon=True)
             self.button_thread.start()
-        return {"running": True, "bindings": bindings}
+        return {"running": True, "assignments": self.assignments()}
 
     def stop_bindings(self, params, client):
         self.button_stop.set()
         if self.button_thread:
             self.button_thread.join(timeout=3)
+        if self.dpi_shifted:
+            self.dpi_shifted = False
+            try:
+                self._apply_dpi()
+            except Exception:
+                pass
         return {"running": False}
+
+    def _system_action(self, action, pressed):
+        """Perform a G HUB "System" assignment for a button press or release."""
+        clicks = {"primary_click": 0x110, "secondary_click": 0x111, "middle_click": 0x112,
+                  "back": 0x113, "forward": 0x114}
+        if action in clicks:
+            self.output.emit(clicks[action], 1 if pressed else 0)
+        elif action == "dpi_shift":
+            self.dpi_shifted = pressed  # held: shift DPI; released: back to the level
+            self._apply_dpi()
+        elif not pressed:
+            return
+        elif action in ("scroll_left", "scroll_right"):
+            with self.output.lock:
+                if self.output.device is None:
+                    self.output.device = VirtualInput()
+                self.output.device.emit(REL_HWHEEL, 1 if action == "scroll_right" else -1, EV_REL)
+            self.log.add("output", code=REL_HWHEEL, key=action.upper(), down=True)
+        elif action in ("dpi_up", "dpi_down", "dpi_cycle", "dpi_default"):
+            count = len(self.settings["g502"]["dpi_levels"])
+            if action == "dpi_up":
+                self.dpi_index = min(self.dpi_index + 1, count - 1)
+            elif action == "dpi_down":
+                self.dpi_index = max(self.dpi_index - 1, 0)
+            elif action == "dpi_cycle":
+                self.dpi_index = (self.dpi_index + 1) % count
+            else:
+                self.dpi_index = self.settings["g502"]["dpi_default"]
+            self._apply_dpi()
 
     def _button_loop(self):
         product, index = DEVICES["g502"]
+        assigned = self.assignments()
         try:
             with hidpp.Device(hidpp.find_hidpp_node(product=product)[0], index) as dev, \
                     buttons.ButtonSpy(dev) as spy:
                 self.log.add("bindings", running=True)
                 while not self.button_stop.is_set():
                     for button, pressed in spy.changes():
-                        self.log.add("button", device="g502", button=f"G{button}", down=pressed)
+                        name = f"G{button}"
+                        self.log.add("button", device="g502", button=name, down=pressed)
                         player = self.players.get(button)
                         if player:
                             (player.press if pressed else player.release)()
+                            continue
+                        action = assigned.get(name, {}).get("system")
+                        # G1-G5 click natively; only act when they were reassigned.
+                        if action and (assigned[name]["custom"] or not assigned[name]["native"]):
+                            try:
+                                self._system_action(action, pressed)
+                            except Exception as error:
+                                self.log.add("error", where=f"{name} {action}", message=str(error))
         except Exception as error:  # report and stop rather than crash the service
             self.log.add("error", where="bindings", message=str(error))
         finally:
@@ -312,9 +557,8 @@ class Service:
                 result["frame"] = {str(k): v.hex() for k, v in light.read_keys().items()}
         if result["per_key"]:
             result["layout"] = layouts.layout(name)
-            saved = result["state"].get("frame")
-            if saved and not result["frame"]:
-                result["frame"] = saved
+            if not result["frame"]:
+                result["frame"] = self.desired_frame(name)
         return result
 
     def set_keys(self, params, client):
@@ -328,14 +572,130 @@ class Service:
                 current = light.read_keys()
                 current.update({k: v for k, v in frame.items() if k in current})
                 light.write_frame(current)
+                frame = current
             else:
-                light.keys(frame)
+                # The G515 can't report its colours, so the service keeps the
+                # whole frame and always sends all of it.
+                full = {int(k): bytes.fromhex(v) for k, v in self.desired_frame(name).items()}
+                full.update(frame)
+                light.keys(full)
+                frame = full
         if client != "restore":
             self.lighting_state[name] = {"mode": "freestyle",
                                          "frame": {str(k): v.hex() for k, v in frame.items()}}
             self._save_lighting()
         self.log.add("lighting", device=name, color=f"{len(frame)} keys", zone="keys", source=client)
         return {"ok": True}
+
+    # ----- settings, clients and device settings -------------------------------
+    def get_settings(self, params, client):
+        return self.settings
+
+    def set_setting(self, params, client):
+        """{"section": "mcp", "key": "enabled", "value": true}"""
+        section, key, value = params["section"], params["key"], params["value"]
+        if client == "mcp" and section == "mcp":
+            raise PermissionError("MCP clients can't change MCP access")
+        if section not in DEFAULT_SETTINGS or key not in DEFAULT_SETTINGS[section]:
+            raise KeyError(f"unknown setting {section}.{key}")
+        self.settings[section][key] = value
+        self._save_settings()
+        self.log.add("settings", section=section, key=key, value=value, source=client)
+        return self.settings[section]
+
+    def list_clients(self, params, client):
+        with self.clients_lock:
+            return [{"kind": c["kind"], "name": c["name"], "connected": round(c["since"]),
+                     "calls": c["calls"], "last_call": c["last"]} for c in self.clients.values()]
+
+    def device_info(self, params, client):
+        name = params["device"]
+        with self.light_locks[name], self._open(name) as dev:
+            info = device_settings.read_all(dev)
+        if "dpi_range" in info:
+            info["dpi_range"] = list(info["dpi_range"])
+        if name == "g502":
+            info["dpi_levels"] = self.settings["g502"]
+            info["dpi_index"] = self.dpi_index
+        return info
+
+    def set_dpi_levels(self, params, client):
+        """{"levels": [800, 1600], "default": 0, "shift": 400}; applies the default level."""
+        levels = [int(v) for v in params.get("levels", self.settings["g502"]["dpi_levels"])]
+        if not 1 <= len(levels) <= 5 or any(not 100 <= v <= 25600 for v in levels):
+            raise ValueError("1 to 5 levels, each 100-25600 DPI")
+        g502 = self.settings["g502"]
+        g502["dpi_levels"] = levels
+        g502["dpi_default"] = max(0, min(int(params.get("default", g502["dpi_default"])), len(levels) - 1))
+        g502["dpi_shift"] = int(params.get("shift", g502["dpi_shift"]))
+        self._save_settings()
+        self.dpi_index, self.dpi_shifted = g502["dpi_default"], False
+        return {"dpi": self._apply_dpi(), **g502}
+
+    def set_dpi(self, params, client):
+        """Set the current DPI level by index (as DPI up/down would)."""
+        self.dpi_index = int(params["level"])
+        self.dpi_shifted = False
+        return {"dpi": self._apply_dpi(), "level": self.dpi_index}
+
+    def set_report_rate(self, params, client):
+        name, hz = params.get("device", "g502"), int(params["hz"])
+        with self._open(name) as dev:
+            hz = device_settings.set_report_rate(dev, hz)
+        if name == "g502":
+            self.settings["g502"]["report_rate"] = hz
+            self._save_settings()
+        self.log.add("settings", section=name, key="report_rate", value=hz, source=client)
+        return {"report_rate": hz}
+
+    def set_fn_inversion(self, params, client):
+        with self._open("g512") as dev:
+            device_settings.set_fn_inversion(dev, bool(params["enabled"]))
+            return device_settings.get_fn_inversion(dev)
+
+    def set_onboard_mode(self, params, client):
+        """G502 on-board memory mode. On, the mouse runs its stored profile and
+        LogiMagic's bindings, DPI levels and lighting stop applying."""
+        on = bool(params["enabled"])
+        if on:
+            self.stop_bindings({}, client)
+        with self._open("g502") as dev:
+            device_settings.set_onboard_mode(dev, device_settings.ONBOARD_MODE_ONBOARD if on
+                                             else device_settings.ONBOARD_MODE_HOST)
+        if not on:
+            self.restore_settings()
+        return {"onboard": on}
+
+    def get_assignments(self, params, client):
+        return {"buttons": self.assignments(), "actions": SYSTEM_ACTIONS,
+                "macros": sorted(self._macros())}
+
+    def assign(self, params, client):
+        """{"button": "G8", "macro": "Kettle"} or {"button": "G9", "system": "dpi_up"}
+        or {"button": "G8", "default": true}."""
+        button = params["button"].upper()
+        if button not in G502_DEFAULTS:
+            raise KeyError("buttons are G1 to G11")
+        bindings = self._bindings()
+        if params.get("default"):
+            bindings.pop(button, None)
+        elif "macro" in params:
+            if params["macro"] not in self._macros():
+                raise KeyError(f"no macro named {params['macro']!r}")
+            if button in ("G1", "G2"):
+                raise ValueError("G1 and G2 stay as primary and secondary click")
+            bindings[button] = params["macro"]
+        elif params.get("system") in SYSTEM_ACTIONS:
+            bindings[button] = {"system": params["system"]}
+        else:
+            raise ValueError("give macro, system or default")
+        self._save_bindings(bindings)
+        self.log.add("bindings", running=bool(self.button_thread and self.button_thread.is_alive()),
+                     button=button, source=client)
+        if self.button_thread and self.button_thread.is_alive():
+            self.stop_bindings({}, client)
+            self.start_bindings({}, client)
+        return self.assignments()[button]
 
     def lighting_state(self, params, client):
         return self.lighting_state
@@ -347,6 +707,10 @@ class Service:
         "events": events, "report_test_event": report_test_event, "clear_testpad": clear_testpad,
         "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
         "lighting_state": lighting_state,
+        "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
+        "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
+        "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,
+        "set_onboard_mode": set_onboard_mode, "get_assignments": get_assignments, "assign": assign,
     }
 
     def call(self, method, params, client):
@@ -358,18 +722,36 @@ class Service:
 
 class _Handler(socketserver.StreamRequestHandler):
     def handle(self):
-        client = "cli"
+        service = self.server.service
+        info = {"kind": "cli", "name": "", "since": time.time(), "calls": 0, "last": ""}
+        key = id(self)
+        with service.clients_lock:
+            service.clients[key] = info
+        try:
+            self._serve(service, info)
+        finally:
+            with service.clients_lock:
+                service.clients.pop(key, None)
+
+    def _serve(self, service, info):
         for line in self.rfile:
             try:
                 request = json.loads(line)
             except ValueError:
                 continue
-            if request.get("method") == "hello":
-                client = "mcp" if request.get("params", {}).get("client") == "mcp" else "gui"
-                reply = {"id": request.get("id"), "result": {"client": client}}
+            method = request.get("method")
+            if method == "hello":
+                params = request.get("params", {})
+                info["kind"] = "mcp" if params.get("client") == "mcp" else "gui"
+                info["name"] = str(params.get("name", ""))[:80]
+                reply = {"id": request.get("id"), "result": {"client": info["kind"]}}
             else:
+                info["calls"] += 1
+                info["last"] = str(method)
                 try:
-                    result = self.server.service.call(request.get("method"), request.get("params"), client)
+                    if info["kind"] == "mcp" and not service.settings["mcp"]["enabled"]:
+                        raise PermissionError("MCP access is switched off in LogiMagic Settings")
+                    result = service.call(method, request.get("params"), info["kind"])
                     reply = {"id": request.get("id"), "result": result}
                 except Exception as error:
                     reply = {"id": request.get("id"), "error": f"{type(error).__name__}: {error}"}
@@ -396,6 +778,8 @@ def serve(allow_input_s=0):
         os.umask(old_umask)
     server.service = Service(allow_input_s)
     threading.Thread(target=server.service.restore_lighting, daemon=True).start()
+    threading.Thread(target=server.service._keeper, daemon=True).start()
+    threading.Thread(target=server.service.restore_settings, daemon=True).start()
 
     def stop(*_):
         raise KeyboardInterrupt
@@ -415,13 +799,13 @@ def serve(allow_input_s=0):
 class Client:
     """Line-JSON client for the service socket."""
 
-    def __init__(self, kind="cli", path=None):
+    def __init__(self, kind="cli", path=None, name=""):
         self.sock = socket.socket(socket.AF_UNIX)
         self.sock.connect(path or socket_path())
         self.file = self.sock.makefile("rwb")
         self.next_id = 0
         if kind != "cli":
-            self.call("hello", {"client": kind})
+            self.call("hello", {"client": kind, "name": name})
 
     def call(self, method, params=None):
         self.next_id += 1

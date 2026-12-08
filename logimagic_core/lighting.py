@@ -112,10 +112,14 @@ class Lighting:
             raise LightingError(f"no zone {zone_name!r}; this device has: {names}")
         return chosen
 
-    def take_control(self):
-        """8071 devices ignore effect writes until software takes control."""
+    def take_control(self, idle=False):
+        """8071 devices ignore effect writes until software takes control.
+
+        G HUB sends [01 03 05] while the keyboard is active and [01 03 03]
+        after the keyboard reports it went idle (8071 event 1, state 0).
+        """
         if self.rgb_feature:
-            self.dev.request(self.rgb_feature, 5, b"\x01\x03\x05")
+            self.dev.request(self.rgb_feature, 5, b"\x01\x03\x03" if idle else b"\x01\x03\x05")
 
     def release_control(self):
         """Hand an 8071 device's lighting back to its own (on-board) effect."""
@@ -205,10 +209,22 @@ class Lighting:
             self.dev.request(self.key_feature, 3, payload)
         self.dev.request(self.key_feature, 5)
 
-    def _keys_8081(self, colors, base):
+    def repaint_8081(self, colors, idle=False):
+        """Re-send a frame after the keyboard's idle or wake event, as G HUB does:
+        control [01 03 03] and half brightness when idle, [01 03 05] and full
+        brightness when active. No zone select; the keyboard is still in per-key mode."""
+        self.take_control(idle)
+        if idle:
+            colors = {k: bytes(c // 2 for c in rgb) for k, rgb in colors.items()}
+        self._send_ranges(colors, None)
+
+    def _keys_8081(self, colors, base, idle=False):
         # Zone ff, effect index 1 (effect 0x13) hands the keys to software, as G HUB does.
-        self.take_control()
+        self.take_control(idle)
         self.dev.request(self.rgb_feature, 1, b"\xff\x01" + bytes(10) + b"\x00\x00\x01")
+        self._send_ranges(colors, base)
+
+    def _send_ranges(self, colors, base):
         ranges = []
         if base is not None:
             ranges += [(first, last, base) for first, last in G515_KEY_RANGES]
