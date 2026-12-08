@@ -36,7 +36,7 @@ TOOLS = [
         "set_color",
         "set_color",
         "Set a zone effect: color is RRGGBB (fixed), off, cycle (period ms, brightness %), breathing "
-        "(rgb RRGGBB, period ms, brightness %), wave/ripple (G512 defaults), or onboard (G515). "
+        "(rgb RRGGBB, period ms, brightness %), wave (G512), ripple (G512 default or G515 with rgb), or onboard (G515). "
         "The G502 and G512 run cycle and "
         "breathing in hardware. The G515 uses hardware Breathing and software Cycle (see set_effect).",
         {

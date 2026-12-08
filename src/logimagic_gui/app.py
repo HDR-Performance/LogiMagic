@@ -494,7 +494,7 @@ class Backend(QObject):
         zones = self._saved_lighting.get(device, {}).get("zones", {})
         effect = zones.get(zone) or zones.get("all") or {}
         color = effect.get("rgb", "") if effect.get("color") == "breathing" else effect.get("color", "")
-        return "#" + color if len(color) == 6 else ("#9a5cff" if color == "cycle" else "#30333b")
+        return "#" + color if len(color) == 6 and color != "ripple" else ("#9a5cff" if color == "cycle" else "#30333b")
 
     @Slot(str, result=str)
     def zoneColor(self, zone):
@@ -552,6 +552,8 @@ class Backend(QObject):
             params.update(color="cycle", period=period, brightness=brightness)
         elif effect == "breathing":
             params.update(color="breathing", rgb=color, period=period, brightness=brightness)
+        elif device == "g515" and effect == "ripple":
+            params.update(color="ripple", rgb=color)
         elif effect in lighting.G512_EFFECT_PRESETS:
             params["color"] = effect
         else:

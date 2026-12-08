@@ -108,13 +108,15 @@ Column {
             }
             Chip {
                 label: "Ripple"; on: ctx.effect === "ripple"
-                visible: ctx.device === "g512" && panel.effectsForZone.includes(11)
+                visible: (ctx.device === "g512" && panel.effectsForZone.includes(11))
+                         || (ctx.device === "g515" && panel.effectsForZone.includes(23))
                 onClicked: panel.selectPreset("ripple")
             }
         }
         ColorPicker {
             theme: Theme
             visible: ctx.effect === "fixed" || ctx.effect === "breathing"
+                     || (ctx.device === "g515" && ctx.effect === "ripple")
             color: ctx.paintColor
             onPicked: (value) => { ctx.paintColor = value; panel.applyPreset() }
         }

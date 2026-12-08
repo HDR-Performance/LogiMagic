@@ -19,6 +19,7 @@ PER_KEY_LIGHTING = 0x8080
 PER_KEY_LIGHTING_V2 = 0x8081
 
 EFFECT_OFF, EFFECT_FIXED, EFFECT_CYCLE, EFFECT_BREATHING = 0x00, 0x01, 0x03, 0x0A
+EFFECT_RIPPLE_S = 0x17
 EFFECT_NAMES = {
     0x00: "off",
     0x01: "fixed",
@@ -27,6 +28,7 @@ EFFECT_NAMES = {
     0x05: "unknown",
     0x0A: "breathing",
     0x0B: "ripple",
+    EFFECT_RIPPLE_S: "ripple",
 }
 # Defaults observed on the G512. Custom settings need separate captures.
 G512_EFFECT_PRESETS = {
@@ -294,6 +296,17 @@ class Lighting:
             )
             self.take_control()
             self.dev.request(self.rgb_feature, 1, payload)
+
+    def g515_ripple(self, color: bytes, zone: str = "all") -> None:
+        """Select the G515's key-triggered Ripple at its default rate."""
+        if not self.rgb_feature or not self.key_v2_feature:
+            raise LightingError("G515 Ripple requires 8071 and 8081")
+        for index, _name, effects in self._select(zone):
+            if EFFECT_RIPPLE_S not in effects:
+                raise LightingError("Ripple is unavailable in the selected zone")
+            params = color + bytes.fromhex("ff 00 00 00 32 00 00")
+            self.take_control()
+            self.dev.request(self.rgb_feature, 1, bytes([index, effects[EFFECT_RIPPLE_S]]) + params + b"\x01")
 
     def zone_color(self, zone):
         """The colour an 8070 zone shows right now (function 12), even mid-effect."""

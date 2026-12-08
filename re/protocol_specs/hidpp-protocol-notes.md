@@ -152,6 +152,14 @@ Examples:
   before zero padding. Cyan at 100% used
   `00 02 00 ff ff 13 88 00 64 00 00 00 01` at 5000 ms and
   `00 02 00 ff ff 33 2c 00 64 00 00 00 01` at 13100 ms.
+- The G515 advertises Ripple S (`17`) and reports a 50 ms default. Its
+  ten effect parameter bytes are `[R G B][saturation][startup][00][period
+  u16 BE][00 00]`. LogiMagic uses full saturation and the default startup
+  behavior. The function 1 request ends with `01` for volatile playback.
+  The G515 receiver acknowledged a red Ripple request and the camera
+  showed the selected color. A key-triggered wave still needs an
+  observed press.
+  See the [8071 effect parameter reference](https://github.com/mevdschee/logirgb/blob/main/research/8071-rgb-effects.md#effect-parameters-spec).
 - Function 7 `[01 00 00 00 3c 01 2c]` sets the inactivity timers: dim after
   60 s, off after 300 s. This matches the device settings page.
 - Function 7 with seven zero bytes reads the current timers. One G515

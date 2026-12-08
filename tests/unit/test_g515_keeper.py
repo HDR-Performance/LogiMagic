@@ -94,6 +94,34 @@ class G515KeeperTest(unittest.TestCase):
             ],
         )
 
+    def test_ripple_uses_advertised_index_and_default_period(self):
+        device = Mock()
+        device.feature_index.side_effect = {
+            lighting.RGB_EFFECTS: 9,
+            lighting.PER_KEY_LIGHTING_V2: 10,
+        }.get
+        light = lighting.Lighting(device)
+        with patch.object(light, "zones", return_value=[(0, "primary", {lighting.EFFECT_RIPPLE_S: 5})]):
+            light.g515_ripple(bytes.fromhex("ff2020"))
+        self.assertEqual(
+            device.request.call_args_list,
+            [
+                call(9, 5, bytes.fromhex("01 03 05")),
+                call(9, 1, bytes.fromhex("00 05 ff 20 20 ff 00 00 00 32 00 00 01")),
+            ],
+        )
+
+    def test_ripple_wake_restores_the_preset_without_an_invalid_key_frame(self):
+        light = Mock()
+        self.svc._open_light = Mock(return_value=nullcontext(Mock()))
+        with patch.object(service.lighting, "Lighting", return_value=light):
+            self.svc.set_color({"device": "g515", "color": "ripple", "rgb": "ff2020"}, "gui")
+            self.assertEqual(self.svc.desired_frame("g515"), {})
+            self.svc._reapply_8081("g515", True, "idle")
+            self.svc._reapply_8081("g515", False, "wake")
+        self.assertEqual(light.g515_ripple.call_args_list, [call(bytes.fromhex("ff2020"), "all")] * 2)
+        light.repaint_8081.assert_not_called()
+
     def test_speed_change_keeps_g515_transport_phase_and_pause_state(self):
         keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
         original = animations.Animation(animations.normalize({"effect": "breathing"}), keys)

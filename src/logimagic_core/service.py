@@ -292,7 +292,7 @@ class Service:
             color = effect.get("rgb") or "ffffff"
         if color == "off":
             color = "000000"
-        if len(color) != 6:
+        if len(color) != 6 or color == "ripple":
             return {}
         return {str(k["usage"]): color for k in layouts.layout(name)}
 
@@ -319,7 +319,11 @@ class Service:
                     zones = state.get("zones", {})
                     zone = "primary" if "primary" in zones else "all"
                     effect = zones.get(zone, {})
-                    if name == "g515" and state.get("mode") == "preset" and effect.get("color") == "breathing":
+                    if (
+                        name == "g515"
+                        and state.get("mode") == "preset"
+                        and effect.get("color") in ("breathing", "ripple")
+                    ):
                         if not idle:
                             self.set_color({"device": name, "zone": zone, **effect}, "restore")
                         return True
@@ -941,6 +945,8 @@ class Service:
                     )
                 elif color == "onboard":
                     light.release_control()
+                elif name == "g515" and color == "ripple":
+                    light.g515_ripple(lighting.parse_color(params.get("rgb") or "ffffff"), zone)
                 elif name == "g512" and color in lighting.G512_EFFECT_PRESETS:
                     light.g512_preset(color, zone)
                 else:

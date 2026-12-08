@@ -56,11 +56,11 @@ def show_lighting(name: str) -> int:
 
 def set_color(args: argparse.Namespace) -> int:
     """Apply the requested lighting preset."""
-    if args.device == "g515" and args.color in ("cycle", "breathing"):
+    if args.device == "g515" and args.color in ("cycle", "breathing", "ripple"):
         try:
             client = service.Client()
         except OSError as error:
-            raise SystemExit("G515 Cycle and Breathing presets need the LogiMagic service.") from error
+            raise SystemExit("G515 Cycle, Breathing, and Ripple presets need the LogiMagic service.") from error
         try:
             client.call(
                 "set_color",
@@ -118,11 +118,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("device", choices=DEVICES)
     p = commands.add_parser("color", help="set a fixed colour, cycle, breathing or off")
     p.add_argument("device", choices=DEVICES)
-    p.add_argument("color", help="RRGGBB, cycle, breathing, off, wave/ripple (G512), or onboard (G515)")
+    p.add_argument("color", help="RRGGBB, cycle, breathing, off, wave (G512), ripple (G512/G515), or onboard (G515)")
     p.add_argument("--zone", default="all", help="primary, logo or all")
     p.add_argument("--period", type=int, default=8000, help="cycle or breathing period in ms")
     p.add_argument("--brightness", type=int, default=100, help="cycle or breathing brightness in percent")
-    p.add_argument("--rgb", default="ffffff", help="breathing colour, RRGGBB")
+    p.add_argument("--rgb", default="ffffff", help="effect colour, RRGGBB")
     p = commands.add_parser("keys", help="set per-key colours, e.g. esc=ff0000 wasd=00ff00")
     p.add_argument("device", choices=["g512", "g515"])
     p.add_argument("keys", nargs="+", metavar="KEYS=RRGGBB")

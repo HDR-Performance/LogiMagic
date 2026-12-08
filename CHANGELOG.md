@@ -15,6 +15,7 @@ Notable changes to LogiMagic are documented here. The format follows
 
 ### Added
 
+- Native G515 Ripple with a selectable color in LIGHTSYNC Presets.
 - Python wheel and source distribution, Linux CI, release verification
   scripts, and optional udev and systemd integration files.
 - A sanitized HID++ framing fixture and a non-root CLI smoke check.

@@ -148,6 +148,7 @@ open.
     options with all connected devices and saves them in the active profile.
     Device Settings can enable or disable the firmware startup effect on
     the G512 and G515 while preserving the stored effect parameters.
+    The G515 also offers a native Ripple preset with a selectable color.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are
     the defaults (both Windows keys); **Restore default settings** goes back
