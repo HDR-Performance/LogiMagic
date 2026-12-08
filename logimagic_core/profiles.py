@@ -137,6 +137,7 @@ class Profiles:
             svc._save_lighting()
         if "bindings" in snapshot:
             self._write_bindings(snapshot["bindings"])
+            svc.g512_reload.set()
         for section, values in snapshot.get("settings", {}).items():
             svc.settings.setdefault(section, {}).update(values)
         svc._save_settings()

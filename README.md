@@ -112,6 +112,10 @@ open.
     to **G-Shift**, then choose the assignments used while that button is held.
     G1–G5 continue sending their native clicks. Additional assignments on
     those buttons run alongside the click, and G1–G2 accept System assignments.
+  - **Assignments** (G512): select F1–F12 on the keyboard and choose a
+    command, key chord, macro or Disable. The service applies Default-layer
+    assignments from the active profile. Only one diverted key is tracked at
+    a time because the captured release report does not identify the key.
   - **LIGHTSYNC:** Presets (Fixed, Cycle, Breathing, Off), Freestyle
     (paint or select per key), and Animations on the G512 and G515
     (Breathing, Color cycle, Color wave, Starlight). The G502 and G512

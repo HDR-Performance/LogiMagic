@@ -692,6 +692,14 @@ class Backend(QObject):
         return self._assign.get("gshift", {})
 
     @Property("QVariantMap", notify=assignChanged)
+    def g512Assignments(self):
+        return self._assign.get("g512", {})
+
+    @Property(str, notify=changed)
+    def g512AssignmentError(self):
+        return self._status.get("g512_assignment_error", "")
+
+    @Property("QVariantMap", notify=assignChanged)
     def systemActions(self):
         return self._assign.get("actions", {})
 
@@ -722,13 +730,16 @@ class Backend(QObject):
     @Slot(str, str, str, str)
     def assignOn(self, layer, button, kind, value):
         """kind: default, macro, command or system."""
-        params = {"button": button, "layer": layer}
+        device = "g512" if button.startswith("F") else "g502"
+        params = {"device": device, "button": button, "layer": layer}
         params.update({"default": True} if kind == "default" else {kind: value})
         self._async("assigned", "assign", params)
 
     @Slot(str, str, "QVariantList")
     def assignKeys(self, layer, button, codes):
-        self._async("assigned", "assign", {"button": button, "layer": layer, "keys": [int(c) for c in codes]})
+        device = "g512" if button.startswith("F") else "g502"
+        self._async("assigned", "assign",
+                    {"device": device, "button": button, "layer": layer, "keys": [int(c) for c in codes]})
 
     @Property(str, notify=assignChanged)
     def assignError(self):

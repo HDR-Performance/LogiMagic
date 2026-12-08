@@ -21,13 +21,14 @@ import socketserver
 import threading
 import time
 
-from . import animations, buttons, commands, device_settings, game_mode, hidpp, layouts, lighting, macros, profiles
+from . import animations, buttons, commands, device_settings, game_mode, gkeys, hidpp, layouts, lighting, macros, profiles
 from .uinput import KEY_CODES, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
 KEEPER_SW_ID = 0x0E
 ANIMATION_SW_ID = 0x07   # software lighting animations
+G512_BINDINGS_SW_ID = 0x08
 DPI_SW_ID = 0x09
 GAME_MODE_SW_ID = 0x0D
 
@@ -60,7 +61,7 @@ SYSTEM_GROUPS = [
     {"name": "Editing", "items": [{"command": c} for c in ("copy", "cut", "paste", "undo", "redo")]},
     {"name": "Other", "items": [{"system": "none"}]},
 ]
-LAYERS = {"base": "g502", "gshift": "g502_gshift"}   # layer → bindings.json section
+LAYERS = {"base": "g502", "gshift": "g502_gshift", "g512": "g512"}
 MAX_KEYS = 6
 DEFAULT_SETTINGS = {
     "mcp": {"enabled": True},
@@ -153,6 +154,10 @@ class Service:
         self.held_codes = collections.Counter()
         self.button_thread = None
         self.button_stop = threading.Event()
+        self.g512_stop = threading.Event()
+        self.g512_reload = threading.Event()
+        self.g512_error = ""
+        self.g512_running = False
         self.lock = threading.Lock()
         self.assign_lock = threading.Lock()
         self.light_locks = {name: threading.Lock() for name in DEVICES}
@@ -476,6 +481,8 @@ class Service:
             "bindings": self._bindings(),
             "assignments": self.assignments(),
             "gshift_assignments": self.assignments("gshift"),
+            "g512_assignments_running": self.g512_running,
+            "g512_assignment_error": self.g512_error,
             "bindings_running": bool(self.button_thread and self.button_thread.is_alive()),
             "test_input_allowed": left > 0,
             "test_input_seconds_left": round(left),
@@ -564,7 +571,7 @@ class Service:
         """Read both layers and make a macro player for each macro assignment."""
         library = self._macros()
         self.players, self.gshift_held, self.pressed_with = {}, set(), {}
-        self.layers = {layer: self.assignments(layer) for layer in LAYERS}
+        self.layers = {layer: self.assignments(layer) for layer in ("base", "gshift")}
         for layer, assigned in self.layers.items():
             for button, entry in assigned.items():
                 if entry.get("macro") in library:
@@ -597,9 +604,7 @@ class Service:
             return
         if entry.get("unassigned") or entry.get("locked"):
             return
-        keys = entry.get("keys")
-        if keys is None and "command" in entry:
-            keys = commands.COMMANDS.get(entry["command"], {}).get("keys")
+        keys = self._assignment_keys(entry)
         if keys:
             # Held like a keyboard: modifiers then the key on press, reversed on release.
             for code in (keys if pressed else reversed(keys)):
@@ -609,6 +614,12 @@ class Service:
         # G1-G5 click natively; only act when they were reassigned.
         if action and (entry.get("custom") or not entry.get("native")):
             self._system_action(action, pressed)
+
+    @staticmethod
+    def _assignment_keys(entry):
+        if "command" in entry:
+            return commands.COMMANDS.get(entry["command"], {}).get("keys", ())
+        return entry.get("keys", ())
 
     def _emit_assignment_key(self, code, pressed):
         """Hold a shared modifier or button until its last assignment releases it."""
@@ -686,6 +697,78 @@ class Service:
             except Exception as error:
                 self.log.add("error", where="release bindings", message=str(error))
         self.held_codes.clear()
+
+    def _g512_bindings_loop(self):
+        """Reapply G512 diverts after reconnects and release them on reload or exit."""
+        product, index = DEVICES["g512"]
+        while not self.g512_stop.is_set():
+            self.g512_reload.clear()
+            stored = self._bindings("g512")
+            entries = {usage: self.describe(stored[key]) for key, usage in gkeys.FUNCTION_KEYS.items()
+                       if key in stored and isinstance(stored[key], (str, dict))}
+            if not entries:
+                self.g512_error = ""
+                self.g512_reload.wait(2)
+                continue
+            try:
+                nodes = hidpp.find_hidpp_node(product=product)
+                if not nodes:
+                    self.g512_error = "G512 is disconnected"
+                    self.g512_reload.wait(2)
+                    continue
+                self._run_g512_bindings(nodes[0], index, entries)
+            except (OSError, LookupError, hidpp.HidppError, ValueError) as error:
+                message = str(error)
+                if message != self.g512_error:
+                    self.log.add("error", where="G512 assignments", message=message)
+                self.g512_error = message
+                self.g512_reload.wait(2)
+
+    def _run_g512_bindings(self, path, index, entries):
+        library = self._macros()
+        # A separate virtual keyboard keeps G512 cleanup from releasing G502 keys.
+        output = LoggedOutput(self.log)
+        players = {usage: macros.Player(library[entry["macro"]], output)
+                   for usage, entry in entries.items() if entry.get("macro") in library}
+        names = {usage: key for key, usage in gkeys.FUNCTION_KEYS.items()}
+
+        def dispatch(usage, pressed):
+            self.log.add("button", device="g512", button=names[usage], down=pressed)
+            if usage in players:
+                if pressed:
+                    players[usage].press()
+                else:
+                    players[usage].release(wait=False)
+            else:
+                keys = self._assignment_keys(entries[usage])
+                for code in (keys if pressed else reversed(keys)):
+                    output.emit(code, int(pressed))
+
+        try:
+            # Ensure key output is available before diverting native input.
+            if players or any(self._assignment_keys(entry) for entry in entries.values()):
+                output.device = VirtualInput()
+            with hidpp.Device(path, index, sw_id=G512_BINDINGS_SW_ID) as dev, \
+                    gkeys.diverted(dev, index, entries, os.path.dirname(socket_path())) as reports:
+                self.g512_error = ""
+                self.g512_running = True
+                try:
+                    pending, dev.notifications = dev.notifications, []
+                    while not self.g512_reload.is_set() and not self.g512_stop.is_set():
+                        report = pending.pop(0) if pending else dev.read(0.2)
+                        if report == b"":
+                            raise OSError("G512 stopped reporting")
+                        if report:
+                            for usage, pressed in reports.changes(report):
+                                dispatch(usage, pressed)
+                finally:
+                    if reports.active is not None and reports.active not in players:
+                        dispatch(reports.active, False)
+        finally:
+            self.g512_running = False
+            for player in players.values():
+                player.stop()
+            output.close()
 
     def events(self, params, client):
         kinds = params.get("types")
@@ -953,30 +1036,76 @@ class Service:
             self.restore_settings()
         return {"onboard": on}
 
+    def _g512_assignments(self):
+        saved = self._bindings("g512")
+        return {key: ({**self.describe(saved[key]), "custom": True}
+                      if isinstance(saved.get(key), (str, dict))
+                      else {"label": key, "custom": False})
+                for key in gkeys.FUNCTION_KEYS}
+
     def get_assignments(self, params, client):
-        """Both layers, and the library: commands, system actions, keys and macros."""
+        """Mouse layers, keyboard assignments and libraries."""
         return {"buttons": self.assignments(), "gshift": self.assignments("gshift"),
+                "g512": self._g512_assignments(),
                 "actions": SYSTEM_ACTIONS, "system_groups": SYSTEM_GROUPS,
                 "commands": commands.COMMANDS, "command_groups": commands.COMMAND_GROUPS,
                 "key_names": {str(k): v for k, v in commands.KEY_LABELS.items()},
                 "keyboard": commands.keyboard(), "macros": sorted(self._macros())}
 
     def assign(self, params, client):
-        with self._macro_file_lock, self.profiles.lock:
-            return self._assign(params, client)
+        """Assign a G502 button or a G512 function key."""
+        device = params.get("device", "g502")
+        if device not in ("g502", "g512"):
+            raise ValueError("assignments support G502 and G512")
+        with self._macro_file_lock, self.profiles.lock, self.assign_lock:
+            button = str(params["button"]).upper()
+            if device == "g512":
+                return self._assign_g512(button, params, client)
+            return self._assign(button, params, client)
 
-    def _assign(self, params, client):
-        """Assign a G502 button on a layer ("base", the default, or "gshift"):
-        {"button": "G8", "macro": "Kettle"}, {"button": "G9", "system": "dpi_up"},
-        {"button": "G4", "command": "copy"}, {"button": "G5", "keys": [29, 20]}
-        (Linux key codes, modifiers first) or {"button": "G8", "default": true}."""
-        with self.assign_lock:
-            return self._assign(params, client)
+    def _assignment_value(self, params):
+        if params.get("default"):
+            return None
+        if "macro" in params:
+            if params["macro"] not in self._macros():
+                raise KeyError(f"no macro named {params['macro']!r}")
+            return params["macro"]
+        if "command" in params:
+            if params["command"] not in commands.COMMANDS:
+                raise KeyError(f"unknown command {params['command']!r}; see get_assignments")
+            return {"command": params["command"]}
+        if "keys" in params:
+            keys = params["keys"]
+            if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_KEYS:
+                raise ValueError(f"keys is a list of 1 to {MAX_KEYS} Linux key codes")
+            if any(type(k) is not int or k not in KEY_CODES for k in keys) or len(set(keys)) != len(keys):
+                raise ValueError("keys must be different Linux key codes from 1 to 255")
+            return {"keys": keys}
+        if params.get("system") in SYSTEM_ACTIONS:
+            return {"system": params["system"]}
+        raise ValueError("give macro, command, keys, system or default")
 
-    def _assign(self, params, client):
-        button = str(params["button"]).upper()
+    def _assign_g512(self, key, params, client):
+        if key not in gkeys.FUNCTION_KEYS:
+            raise ValueError("G512 assignments use F1–F12")
+        if params.get("layer", "base") != "base":
+            raise ValueError("G512 assignments support the Default layer")
+        value = self._assignment_value(params)
+        if isinstance(value, dict) and value.get("system", "none") != "none":
+            raise ValueError("G512 accepts commands, keys, macros or Disable")
+        bindings = self._bindings("g512")
+        if value is None:
+            bindings.pop(key, None)
+        else:
+            bindings[key] = value
+        self._save_bindings(bindings, "g512")
+        self.g512_reload.set()
+        self.log.add("bindings", device="g512", running=self.g512_running, button=key, source=client)
+        return self._g512_assignments()[key]
+
+    def _assign(self, button, params, client):
         layer = params.get("layer", "base")
-        if layer not in LAYERS:
+        if layer not in ("base", "gshift"):
             raise ValueError("layer is base or gshift")
         if button not in G502_DEFAULTS:
             raise KeyError("buttons are G1 to G11")
@@ -984,30 +1113,11 @@ class Service:
         base = self._bindings("base")
         if layer == "gshift" and base.get(button) == {"system": "g_shift"} and not params.get("default"):
             raise ValueError(f"{button} holds G-Shift; change it on the Default layer first")
-        if params.get("default"):
+        value = self._assignment_value(params)
+        if value is None:
             bindings.pop(button, None)
-            value = None
-        elif "macro" in params:
-            if params["macro"] not in self._macros():
-                raise KeyError(f"no macro named {params['macro']!r}")
-            value = params["macro"]
-        elif "command" in params:
-            if params["command"] not in commands.COMMANDS:
-                raise KeyError(f"unknown command {params['command']!r}; see get_assignments")
-            value = {"command": params["command"]}
-        elif "keys" in params:
-            keys = params["keys"]
-            if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_KEYS:
-                raise ValueError(f"keys is a list of 1 to {MAX_KEYS} Linux key codes")
-            if any(type(k) is not int or k not in KEY_CODES for k in keys) or len(set(keys)) != len(keys):
-                raise ValueError("keys must be different Linux key codes from 1 to 255")
-            value = {"keys": keys}
-        elif params.get("system") in SYSTEM_ACTIONS:
-            value = {"system": params["system"]}
-            if params["system"] == "g_shift" and layer == "gshift":
-                raise ValueError("G-Shift can only be assigned on the Default layer")
-        else:
-            raise ValueError("give macro, command, keys, system or default")
+        if value == {"system": "g_shift"} and layer == "gshift":
+            raise ValueError("G-Shift can only be assigned on the Default layer")
         if value is not None:
             if button in ("G1", "G2") and not (isinstance(value, dict) and "system" in value
                                                and value["system"] != "g_shift"):
@@ -1143,6 +1253,7 @@ class Service:
             return []
 
     def _reload_bindings(self, client):
+        self.g512_reload.set()
         if self.button_thread and self.button_thread.is_alive():
             self.stop_bindings({}, client)
             self.start_bindings({}, client)
@@ -1297,6 +1408,8 @@ def serve(allow_input_s=0):
     threading.Thread(target=server.service._keeper, daemon=True).start()
     threading.Thread(target=server.service.restore_settings, daemon=True).start()
     threading.Thread(target=server.service.profiles.watch, daemon=True).start()
+    g512_worker = threading.Thread(target=server.service._g512_bindings_loop, daemon=True)
+    g512_worker.start()
 
     def stop(*_):
         raise KeyboardInterrupt
@@ -1308,6 +1421,9 @@ def serve(allow_input_s=0):
         pass
     finally:
         server.service.profiles.stop.set()
+        server.service.g512_stop.set()
+        server.service.g512_reload.set()
+        g512_worker.join()
         server.service.stop_bindings({}, "cli")
         for name in list(server.service.animators):
             server.service._stop_animation(name)

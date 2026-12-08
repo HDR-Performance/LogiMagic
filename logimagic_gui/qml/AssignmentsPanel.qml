@@ -10,9 +10,11 @@ Column {
     required property var ctx
     spacing: 16
 
-    readonly property bool mouse: backend.lightDevice === "g502"
+    readonly property bool keyboard: backend.lightDevice === "g512"
+    readonly property bool available: keyboard || backend.lightDevice === "g502"
     readonly property bool shift: ctx.assignLayer === "gshift"
-    readonly property var layerAssignments: shift ? backend.gshiftAssignments : backend.assignments
+    readonly property var layerAssignments: keyboard ? backend.g512Assignments
+                                                    : shift ? backend.gshiftAssignments : backend.assignments
     readonly property var current: layerAssignments[ctx.button] || {}
     readonly property bool clickOnly: ctx.button === "G1" || ctx.button === "G2"
     readonly property bool canPick: ctx.button !== "" && current.locked !== true
@@ -23,20 +25,18 @@ Column {
 
     // ---- keyboards -------------------------------------------------------
     Text {
-        visible: !panel.mouse
+        visible: !panel.available
         width: parent.width
         wrapMode: Text.Wrap
         lineHeight: 1.3
         color: Theme.textSoft
         font.family: Theme.font; font.pixelSize: 13
-        text: backend.lightDevice === "g512"
-              ? "G HUB turns F1–F12 into G-keys on this keyboard. LogiMagic can already divert the keys, but the press events haven't been captured yet, so assignments aren't available. Use Macro Dev to try macros meanwhile."
-              : "KEYCONTROL remaps are stored on the keyboard as tables. The table entry format isn't decoded yet, so remapping isn't available."
+        text: "KEYCONTROL remaps are stored on the keyboard as tables. The table entry format isn't decoded yet, so remapping isn't available."
     }
 
     // ---- G502: what the selected button does --------------------------------
     Rectangle {
-        visible: panel.mouse
+        visible: panel.available
         width: parent.width
         height: summary.implicitHeight + 28
         radius: 6
@@ -55,7 +55,8 @@ Column {
             Text {
                 width: parent.width
                 elide: Text.ElideRight
-                text: ctx.button ? (panel.current.label || "—") : "Click a button or label on the mouse"
+                text: ctx.button ? (panel.current.label || "—")
+                      : panel.keyboard ? "Click F1–F12 on the keyboard" : "Click a button or label on the mouse"
                 color: panel.current.unassigned ? Theme.muted
                      : panel.current.macro ? Theme.secondary : Theme.text
                 font.family: Theme.font; font.pixelSize: 16; font.weight: Font.DemiBold
@@ -83,12 +84,13 @@ Column {
         }
     }
     Text {
-        visible: panel.mouse && text !== ""
+        visible: panel.available && text !== ""
         width: parent.width
         wrapMode: Text.Wrap
-        color: backend.assignError ? Theme.bad : Theme.muted
+        color: backend.assignError || (panel.keyboard && backend.g512AssignmentError) ? Theme.bad : Theme.muted
         font.family: Theme.font; font.pixelSize: 12
         text: backend.assignError ? backend.assignError
+              : panel.keyboard && backend.g512AssignmentError ? backend.g512AssignmentError
               : panel.current.locked ? ctx.button + " holds G-Shift. Change it on the Default layer."
               : panel.clickOnly ? "G1 and G2 keep their native clicks and accept additional System assignments."
               : panel.current.native === true ? "G3–G5 are the mouse's own clicks. An assignment here is added on top of the click."
@@ -97,7 +99,7 @@ Column {
     }
 
     Row {
-        visible: panel.mouse
+        visible: panel.available
         spacing: 18
         TabText { text: "Commands"; active: ctx.assignTab === 0; onClicked: ctx.assignTab = 0 }
         TabText { text: "Keys"; active: ctx.assignTab === 1; onClicked: ctx.assignTab = 1 }
@@ -106,7 +108,7 @@ Column {
     }
     TextField {
         id: search
-        visible: panel.mouse && ctx.assignTab !== 1
+        visible: panel.available && ctx.assignTab !== 1
         width: parent.width
         placeholderText: "Search"
         placeholderTextColor: Theme.faint
@@ -148,7 +150,7 @@ Column {
 
     // ---- Commands ----------------------------------------------------------
     Column {
-        visible: panel.mouse && ctx.assignTab === 0
+        visible: panel.available && ctx.assignTab === 0
         width: parent.width
         spacing: 10
         Repeater {
@@ -182,7 +184,7 @@ Column {
     // ---- Keys ----------------------------------------------------------------
     Column {
         id: keysTab
-        visible: panel.mouse && ctx.assignTab === 1
+        visible: panel.available && ctx.assignTab === 1
         width: parent.width
         spacing: 12
 
@@ -355,7 +357,7 @@ Column {
 
     // ---- Macros --------------------------------------------------------------
     Column {
-        visible: panel.mouse && ctx.assignTab === 2
+        visible: panel.available && ctx.assignTab === 2
         width: parent.width
         spacing: 8
         GButton { label: "Create macro"; onClicked: backend.showMacroEditor("+new") }
@@ -379,7 +381,7 @@ Column {
 
     // ---- System --------------------------------------------------------------
     Column {
-        visible: panel.mouse && ctx.assignTab === 3
+        visible: panel.available && ctx.assignTab === 3
         width: parent.width
         spacing: 10
         Repeater {
@@ -391,7 +393,8 @@ Column {
                     return item.system ? (backend.systemActions[item.system] || item.system)
                                        : ((backend.commands[item.command] || {}).name || item.command)
                 }
-                readonly property var items: modelData.items.filter(item => panel.matches(title(item)))
+                readonly property var items: modelData.items.filter(item =>
+                    (!panel.keyboard || item.command || item.system === "none") && panel.matches(title(item)))
                 visible: items.length > 0
                 width: panel.width
                 spacing: 2

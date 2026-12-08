@@ -48,19 +48,23 @@ TOOLS = [
      "Keys not listed keep their colour.",
      {"device": {"type": "string", "enum": ["g512", "g515"]},
       "frame": {"type": "object", "additionalProperties": {"type": "string"}}}, ["device", "frame"]),
-    # mouse
+    # host assignments
     ("get_assignments", "get_assignments",
      "What each G502 button (G1-G11) does on the Default layer (buttons) and the G-Shift layer "
-     "(gshift), plus the library: commands (id, name, group, keys), system actions and their groups, "
+     "(gshift), the G512 function keys (g512), and the library: commands (id, name, group, keys), system actions and their groups, "
      "Linux key code names for keys, and macro names.", {}, []),
     ("assign", "assign",
-     "Assign a G502 button on a layer. Give one of: macro (a macro name), command (a command id "
+     "Assign a G502 button (G1–G11) or a G512 function key (F1–F12). "
+     "Give one of: macro (a macro name), command (a command id "
      "such as copy, paste, play_pause or volume_up), keys (Linux key codes held while the button "
      "is held, modifiers first, e.g. [29, 46] = Ctrl+C), system (an action id such as dpi_up or "
      "g_shift) or default=true. layer is base (Default) or gshift: G-Shift assignments apply while "
      "the button assigned g_shift is held. Unassigned G6–G11 do nothing on G-Shift. G1–G5 "
-     "keep their native clicks, and G1–G2 accept additional system actions.",
-     {"button": {"type": "string", "enum": [f"G{i}" for i in range(1, 12)]},
+     "keep their native clicks, and G1–G2 accept additional system actions. "
+     "G512 supports only the Default layer and its only system action is none (disable).",
+     {"device": {"type": "string", "enum": ["g502", "g512"], "default": "g502"},
+      "button": {"type": "string", "enum": [f"G{i}" for i in range(1, 12)] +
+                 [f"F{i}" for i in range(1, 13)]},
       "layer": {"type": "string", "enum": ["base", "gshift"], "default": "base"},
       "macro": {"type": "string"}, "command": {"type": "string"},
       "keys": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 255},

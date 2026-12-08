@@ -447,15 +447,22 @@ class Player:
                     self._loop(self.parts["hold"])
             self._start(press_then_hold)
 
-    def release(self):
+    def release(self, wait=True):
         mode = self.macro["mode"]
         if mode == "held":
             self._halt()
         elif mode == "sequence":
             self._halt()
-            self._stop.clear()
-            self._run(self.parts["release"])
-            self._release_all()
+
+            def run_release():
+                self._run(self.parts["release"])
+                self._release_all()
+
+            if wait:
+                self._stop.clear()
+                run_release()
+            else:
+                self._start(run_release)
 
     def wait(self):
         """Block until a running one-shot macro has finished."""

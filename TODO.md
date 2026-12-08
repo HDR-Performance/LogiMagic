@@ -31,13 +31,15 @@ Worked in order. Items 2-6 run in parallel on separate branches
 
 - [ ] Capture the G502 DPI indicator requests and implement its device setting.
 - [ ] Confirm effect timing across devices and implement synchronized animation.
-- [ ] Implement G512 G-key assignments using the captured `1BC0` press and
-      release reports. Capture overlapping key presses to check chords.
+- [x] Implement G512 Default-layer G-key assignments using the captured
+      `1BC0` press and release reports.
+- [ ] Check G512 assignments on hardware and implement G-Shift.
 - [ ] Exercise the G515 inactivity thresholds and G512 animation idle detection
       on hardware.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
 - G515 KEYCONTROL remaps: the `1B05` table entry format.
+- G512 overlapping diverted key presses and releases.
 - G515 Game Mode (`4523`).
 - G512 custom Color Wave and Ripple parameters. The hardware defaults are available.

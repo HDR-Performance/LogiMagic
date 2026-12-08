@@ -42,7 +42,7 @@ Evidence key:
 | K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; CAP 8070 | PARTIAL: Off, Fixed, Cycle and Breathing work. Color Wave and Ripple defaults use the captured G HUB requests; custom effect parameters remain open |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
 | K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
-| K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: F1 press and release format captured; host assignment implementation in progress |
+| K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: Default-layer commands, key chords, macros and Disable. Press and release capture replay and offscreen checks passed. Live playback, overlapping keys and G-Shift remain open |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | PASS: Game Mode section, keys clicked on the keyboard, legend, Restore default settings (Windows keys); list written with 4522 fn3 + fn1, saved and re-sent at start; MCP tools. The keyboard can't report or switch Game Mode on/off, so that stays on its key |
 | K7 | On-board lighting effect when G HUB isn't running | UI settings | TODO |
 | K8 | Animations tab (software effects) | UI | PARTIAL: Breathing, Cycle, Wave and Starlight with an animated preview, persistence and 8080 frames. Idle uses readable Linux input events. Offscreen and simulated-device checks passed |

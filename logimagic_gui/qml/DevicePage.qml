@@ -24,7 +24,8 @@ Item {
     property var selected: ({})
     property string zone: "all"
     property string effect: "fixed"
-    property string button: ""          // selected G502 button
+    property string button: ""          // selected G502 button or G512 function key
+    readonly property bool g512Assignments: device === "g512" && section === "assignments"
     property int mouseView: 1
     property bool gameDisable: true     // what a drag across keys does in Game Mode
     property string assignLayer: "base"       // assignments layer: "base" (Default) or "gshift"
@@ -188,13 +189,24 @@ Item {
                     Layout.fillHeight: true
                     visible: !page.isMouse && page.section !== "settings"
                     theme: Theme
-                    keys: backend.layoutKeys
+                    keys: page.g512Assignments ? backend.layoutFor("g512") : backend.layoutKeys
                     colors: page.section === "gamemode" ? ({})
                             : Object.keys(animationColors).length ? animationColors : backend.keyColors
-                    selected: page.section === "gamemode" ? ({}) : page.selected
+                    selected: {
+                        if (page.section === "gamemode") return ({})
+                        if (!page.g512Assignments) return page.selected
+                        if (!page.button) return ({})
+                        return { [String(0x39 + Number(page.button.slice(1)))]: true }
+                    }
                     marked: page.section === "gamemode" ? backend.gameModeMarks : ({})
-                    interactive: page.section === "gamemode" || (page.section === "lighting" && page.lightTab !== 2)
+                    interactive: page.g512Assignments || page.section === "gamemode"
+                                 || (page.section === "lighting" && page.lightTab !== 2)
                     onKeyTouched: (usage, first) => {
+                        if (page.g512Assignments) {
+                            if (first && usage >= 0x3a && usage <= 0x45)
+                                page.button = "F" + (usage - 0x39)
+                            return
+                        }
                         if (page.section === "gamemode") {
                             // The first key decides: a drag disables or enables like it.
                             if (first) page.gameDisable = backend.gameModeMarks[String(usage)] === undefined
