@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "logimagic"
+version = "0.1.0"
+description = "Configure supported Logitech mice and keyboards on Linux"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+classifiers = [
+    "Environment :: X11 Applications :: Qt",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+]
+
+[project.optional-dependencies]
+gui = ["PySide6>=6.8,<7"]
+dev = ["build>=1.2,<2", "ruff==0.15.7", "mypy==1.19.1"]
+
+[project.scripts]
+logimagic = "logimagic_core.cli:main"
+
+[project.urls]
+Repository = "https://github.com/HDR-Performance/LogiMagic"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["logimagic_core*", "logimagic_gui*"]
+
+[tool.setuptools.package-data]
+logimagic_gui = ["qml/*.qml", "qml/qmldir"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = [
+    "src/logimagic_core/config.py",
+    "src/logimagic_core/cli.py",
+    "src/logimagic_core/cli_macros.py",
+    "src/logimagic_core/ipc.py",
+    "src/logimagic_core/inventory.py",
+    "src/logimagic_core/protocol/framing.py",
+    "src/logimagic_core/hal/keyboard_activity.py",
+]
+follow_imports = "skip"

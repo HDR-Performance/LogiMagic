@@ -1,7 +1,8 @@
 # Handoff: continuing LogiMagic's G HUB parity work
 
-Read this first, then `TODO.md`, `CLONE_SPEC.md`, `README.md`,
-`hidpp-protocol-notes.md` and `ghub-reverse-engineering.md`.
+Read this first, then `docs/TODO.md`, `docs/CLONE_SPEC.md`, `README.md`,
+`re/protocol_specs/hidpp-protocol-notes.md` and
+`re/binary_analysis/ghub-reverse-engineering.md`.
 
 ## State
 
@@ -10,7 +11,7 @@ Read this first, then `TODO.md`, `CLONE_SPEC.md`, `README.md`,
 - Items 2-6 were started in parallel on separate branches, each in its own
   worktree next to this checkout. They may still be getting commits when you
   start: before merging one, check that `git -C <worktree> status` is clean
-  and that the branch ticks its item in `TODO.md`. If a worktree has
+  and that the branch ticks its item in `docs/TODO.md`. If a worktree has
   uncommitted work and nothing has changed for a while, review it and commit
   it on that branch.
 
@@ -23,24 +24,23 @@ Read this first, then `TODO.md`, `CLONE_SPEC.md`, `README.md`,
   | 6 G515 inactivity lighting and battery | `feat/g515-settings` | `../logimagic-g515` |
 
 - All of them branched from `bc2379a`. Expect merge conflicts in
-  `logimagic_core/service.py` (the `METHODS` dict, `DEFAULT_SETTINGS`,
-  `restore_settings`), `logimagic_core/mcp_server.py` (`TOOLS`),
-  `logimagic_gui/app.py`, `qml/DevicePage.qml`, `qml/LightingPanel.qml`,
-  `qml/AssignmentsPanel.qml`, `README.md`, `CLONE_SPEC.md` and `TODO.md`.
+  `src/logimagic_core/service.py` (the `METHODS` dict, `DEFAULT_SETTINGS`,
+  `restore_settings`), `src/logimagic_core/mcp_server.py` (`TOOLS`),
+  `src/logimagic_gui/app.py`, `qml/DevicePage.qml`, `qml/LightingPanel.qml`,
+  `qml/AssignmentsPanel.qml`, `README.md`, `docs/CLONE_SPEC.md` and `docs/TODO.md`.
   Keep both sides' additions.
 
 ## Item 8: what to do
 
 1. Merge each finished `feat/*` branch into `ghub-re-notes` (`git merge
    --no-ff`), resolving conflicts by keeping both features.
-2. After each merge: `python3 -m py_compile logimagic_core/*.py
-   logimagic_gui/app.py`, then render the screens offscreen and look at
+2. After each merge: `python3 -m compileall -q src`, then render the screens offscreen and look at
    them (see "Checking the window").
-3. Update `README.md`, `CLONE_SPEC.md` and `TODO.md`, commit, and push
+3. Update `README.md`, `docs/CLONE_SPEC.md` and `docs/TODO.md`, commit, and push
    `ghub-re-notes`.
-4. Then continue with the remaining parity gaps in `CLONE_SPEC.md` (for
+4. Then continue with the remaining parity gaps in `docs/CLONE_SPEC.md` (for
    example LIGHTSYNC across devices, DPI lighting, and the home grid/list
-   toggle). The items in TODO.md's "Blocked on captures" list need the
+   toggle). The items in docs/TODO.md's "Blocked on captures" list need the
    person to pass a device through to the Windows VM. Ask before doing that.
 
 ## Checking the window

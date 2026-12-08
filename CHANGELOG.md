@@ -1,0 +1,26 @@
+# Changelog
+
+Notable changes to LogiMagic are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Python wheel and source distribution, Linux CI, release verification
+  scripts, and optional udev and systemd integration files.
+- A sanitized HID++ framing fixture and a non-root CLI smoke check.
+
+### Changed
+
+- Separated Windows analysis, protocol notes, Linux source, and tests.
+- Moved CLI and socket transport into focused Python modules while retaining
+  the checkout launcher.
+
+## [0.1.0]
+
+### Added
+
+- Linux device configuration for G502 HERO, G512, and G515 LIGHTSPEED TKL.
+- Qt device settings, lighting, profiles, macro editing, and MCP integration.
+- Firmware startup-lighting switches for G512 and G515.

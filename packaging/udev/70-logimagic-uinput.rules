@@ -1,0 +1,2 @@
+# Optional. Required only for macro playback and other virtual input.
+SUBSYSTEM=="misc", KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"

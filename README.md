@@ -2,14 +2,32 @@
 
 LogiMagic is an independent Linux project for configuring Logitech mice and keyboards.
 
-The first milestone is to detect a connected device, identify its model and connection type, and show which settings it exposes. That gives us a way to verify hardware support before adding controls that change device settings.
+LogiMagic supports the G502 HERO, G512, and G515 LIGHTSPEED TKL. It talks
+HID++ through Linux hidraw and provides a Qt desktop app, a local daemon,
+and a CLI. See the [feature matrix](docs/CLONE_SPEC.md) for verification status.
+
+## Quickstart
+
+Use Linux and Python 3.10 or newer. Install in a virtual environment from
+the checkout:
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install '.[gui]'
+logimagic gui
+```
+
+The source launcher remains available as `./logimagic`. See
+[Linux setup](docs/SETUP.md) for udev, optional uinput, environment variables,
+and development commands. The [architecture](docs/ARCHITECTURE.md) describes
+the service and hardware boundary. Windows findings live under
+[re/](re/README.md).
 
 ## Run the inventory scan
 
-From the LogiMagic checkout on Linux, install Python 3.8 or later and
-[Solaar](https://pwr-solaar.github.io/Solaar/) through your distribution's
-package manager. On Omarchy, run `omarchy pkg add solaar`. Solaar must be able
-to access the devices as your desktop user.
+Install [Solaar](https://pwr-solaar.github.io/Solaar/) through your
+distribution's package manager to use the optional inventory command.
 
 Connect a Logitech device and run:
 
@@ -25,7 +43,7 @@ Solaar 1.1.20. Device paths and addresses can change between connections.
 For a hardware smoke check, use a G515 LS TKL paired with a LIGHTSPEED receiver
 and a directly connected G502 SE Hero. Expect the G515 to appear with a receiver
 and the G502 as a direct device. Compare the reported feature counts with the
-[Solaar baseline](solaar-baseline.md). The G515's Primary zone lists six effects
+[Solaar baseline](re/binary_analysis/solaar-baseline.md). The G515's Primary zone lists six effects
 and reports `null` for its active effect.
 
 ## Lighting
@@ -61,7 +79,7 @@ mouse's `hidraw` node; on Omarchy both are granted to the logged-in user.
 Macros live in `~/.config/logimagic/macros.json`. They follow G HUB's types:
 `once` (No Repeat), `held` (Repeat While Holding), `toggle`, and `sequence`
 (on press, while holding, on release). Steps are clicks, mouse buttons, keys,
-typed text and delays. See `logimagic_core/macros.py` for the format.
+typed text and delays. See `src/logimagic_core/macros.py` for the format.
 
 ```sh
 ./logimagic macro import settings.json     # G HUB settings JSON (from settings.db)
@@ -192,7 +210,7 @@ clicks/s.
 The G515 doesn't keep software lighting on its own. When it goes idle it
 reports so, and G HUB answers by re-sending the frame at half brightness;
 on the next keypress it re-sends it at full brightness (see
-`hidpp-protocol-notes.md`). LogiMagic processes these events in order and
+[HID++ protocol notes](re/protocol_specs/hidpp-protocol-notes.md)). LogiMagic processes these events in order and
 reselects per-key lighting before restoring the full frame on wake or
 reconnect. Its events show as
 "g515 reported idle" or "wake" followed by "re-applied".
