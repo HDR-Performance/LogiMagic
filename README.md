@@ -36,7 +36,8 @@ tested on a G502 HERO, a G512 and a G515 LS TKL.
 ```sh
 ./logimagic lighting g512                      # zones, effects, current key colours
 ./logimagic color g502 ff0000 --zone logo      # fixed colour (primary, logo or all)
-./logimagic color g502 cycle --period 8000     # colour cycle (G502, G512)
+./logimagic color g502 cycle --period 8000     # hardware colour cycle
+./logimagic color g502 breathing --rgb 0088ff --period 4000
 ./logimagic color g512 off
 ./logimagic keys g512 esc=ff0000 wasd=00ff00   # per-key; other keys keep their colour
 ./logimagic keys g515 fkeys=0000ff --base 202020
@@ -108,8 +109,13 @@ open.
     back and forward, horizontal scroll, DPI up, down, cycle, shift or
     default). **Use default** undoes it. Keyboard assignments aren't decoded
     yet.
-  - **LIGHTSYNC:** Presets (Fixed, Cycle, Off, per zone) and Freestyle
-    (paint brush or select per key, quick groups, colours on device).
+  - **LIGHTSYNC:** Presets (Fixed, Cycle, Breathing, Off), Freestyle
+    (paint or select per key), and Animations on the G512 and G515
+    (Breathing, Color cycle, Color wave, Starlight). The G502 and G512
+    run the Cycle and Breathing presets in hardware. The G515 runs these
+    presets in the service. Animation frames pause on the G515's idle
+    event. On the G512, they pause after 60 seconds without input when
+    the service has read access to the keyboard's Linux input event node.
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
 - **Macro Dev:** the test bench.
@@ -166,7 +172,7 @@ this computer. For Claude Code:
 claude mcp add logimagic -- /path/to/logimagic mcp
 ```
 
-Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_keys`,
+Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_effect`, `set_keys`,
 `get_assignments`, `assign`, `set_dpi_levels`, `set_dpi`, `set_report_rate`,
 `set_fn_inversion`, `list_macros`, `run_macro`, `type_text`, `send_click`,
 `get_events`, `start_bindings`, `stop_bindings`, `get_settings` and

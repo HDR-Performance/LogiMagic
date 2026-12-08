@@ -7,7 +7,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
 1. [x] Mouse artwork: layered vector G502-class drawing, top and side views.
 2. [ ] G512 Game Mode (`4522`): choose keys to disable, on/off, saved and
        restored. Game Mode rail section with a keyboard you click. MCP tools.
-3. [ ] Lighting effects:
+3. [x] Lighting effects:
        - Breathing on `8070` devices (G502 zones, G512), checked on the device.
        - Software animations for per-key keyboards (G515, G512): Breathing,
          Color cycle, Color wave, Starlight, as G HUB's presets and

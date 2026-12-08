@@ -20,7 +20,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, ROOT)
-from logimagic_core import layouts, mcp_server, service  # noqa: E402
+from logimagic_core import animations, layouts, lighting, mcp_server, service  # noqa: E402
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -66,6 +66,7 @@ class Backend(QObject):
     padsChanged = Signal()
     runFinished = Signal(str)
     lightingChanged = Signal()
+    lightingLoaded = Signal()
     _lightingLoaded = Signal("QVariant")
     infoChanged = Signal()
     assignChanged = Signal()
@@ -88,6 +89,7 @@ class Backend(QObject):
         self._child = None
         self._lock = threading.Lock()
         self._light = {"device": "", "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
+        self._animation_preview = None
         self._light_status = ""
         self._saved_lighting = {}
         self._frame_lock = threading.Lock()
@@ -318,6 +320,7 @@ class Backend(QObject):
             self._light = info
             self._light_status = ""
         self.lightingChanged.emit()
+        self.lightingLoaded.emit()
 
     @Slot()
     def closeDevice(self):
@@ -362,6 +365,55 @@ class Backend(QObject):
         return [{"hex": c, "count": len(u), "usages": u}
                 for c, u in sorted(groups.items(), key=lambda item: -len(item[1]))]
 
+    @Property("QVariant", notify=lightingChanged)
+    def lightAnimation(self):
+        """The effect the keyboard canvas should animate, or None for still colours.
+        Software animations and the G512's hardware cycle and breathing both animate."""
+        if not self._light["per_key"]:
+            return None
+        state = self._light.get("state", {})
+        if state.get("mode") == "animation":
+            return state.get("animation")
+        if state.get("mode") == "freestyle":
+            return None
+        effect = (state.get("zones", {}).get("all") or {})
+        if effect.get("color") == "breathing":
+            return {"effect": "breathing", "color": effect.get("rgb", "ffffff"),
+                    "period": effect.get("period", 4000), "brightness": effect.get("brightness", 100)}
+        if effect.get("color") == "cycle":
+            return {"effect": "cycle", "period": effect.get("period", 8000),
+                    "brightness": effect.get("brightness", 100)}
+        return None
+
+    @Property("QVariantMap", notify=lightingChanged)
+    def lightEffect(self):
+        """The saved effect and its settings, so the panel opens on what is running."""
+        state = self._light.get("state", {})
+        if state.get("mode") == "animation":
+            return {**(state.get("animation") or {}), "software": True}
+        if state.get("mode") == "freestyle":
+            return {"effect": "freestyle"}
+        zones = state.get("zones", {})
+        effect = zones.get("all") or (next(iter(zones.values())) if zones else {})
+        color = effect.get("color", "")
+        if color in ("off", "cycle", "breathing"):
+            return {"effect": color, "color": effect.get("rgb", ""), "period": effect.get("period", 0),
+                    "brightness": effect.get("brightness", 100)}
+        return {"effect": "fixed", "color": color} if len(color) == 6 else {}
+
+    @Slot(result="QVariantMap")
+    def animationPreview(self):
+        spec = self.lightAnimation
+        if not spec:
+            self._animation_preview = None
+            return {}
+        device = self._light["device"]
+        if self._animation_preview is None or self._animation_preview[:2] != (device, spec):
+            animation = animations.Animation(animations.normalize(spec), self._light["layout"])
+            self._animation_preview = (device, spec, animation, time.monotonic())
+        _, _, animation, started = self._animation_preview
+        return {str(usage): rgb.hex() for usage, rgb in animation.frame(time.monotonic() - started).items()}
+
     @Property("QVariantList", constant=True)
     def quickGroups(self):
         return [{"name": name, "usages": usages} for name, usages in layouts.GROUPS.items()]
@@ -374,7 +426,14 @@ class Backend(QObject):
     def previewColors(self, device):
         """Key colours for a home-screen preview, from the saved lighting."""
         state = self._saved_lighting.get(device, {})
-        if state.get("frame"):
+        if state.get("mode") == "animation" and state.get("animation") and device in layouts.LAYOUTS:
+            try:
+                spec = animations.normalize(state["animation"])
+                frame = animations.Animation(spec, layouts.layout(device), seed=1).frame(spec["period"] / 4000)
+                return {str(k): v.hex() for k, v in frame.items()}
+            except (ValueError, lighting.LightingError):
+                return {}
+        if state.get("mode") == "freestyle" and state.get("frame"):
             return state["frame"]
         color = (state.get("zones", {}).get("all") or {}).get("color", "")
         if len(color) == 6:
@@ -384,14 +443,15 @@ class Backend(QObject):
     @Slot(str, str, result=str)
     def previewZone(self, device, zone):
         zones = self._saved_lighting.get(device, {}).get("zones", {})
-        color = (zones.get(zone) or zones.get("all") or {}).get("color", "")
+        effect = zones.get(zone) or zones.get("all") or {}
+        color = effect.get("rgb", "") if effect.get("color") == "breathing" else effect.get("color", "")
         return "#" + color if len(color) == 6 else ("#9a5cff" if color == "cycle" else "#30333b")
 
     @Slot(str, result=str)
     def zoneColor(self, zone):
         zones = self._light.get("state", {}).get("zones", {})
         effect = zones.get(zone) or zones.get("all") or {}
-        color = effect.get("color", "")
+        color = effect.get("rgb", "") if effect.get("color") == "breathing" else effect.get("color", "")
         if color in ("", "off"):
             return "#30333b"
         if color == "cycle":
@@ -430,11 +490,20 @@ class Backend(QObject):
     @Slot(str, str, str, int, int)
     def applyEffect(self, zone, effect, color, period, brightness):
         device = self._light["device"]
+        if self._light["per_key"] and not self._light.get("zone_effects") and effect in ("cycle", "breathing"):
+            # No hardware zone effect to show (G515): run it as a software animation.
+            self.applyAnimation(effect, color, "", period, brightness, "")
+            return
         params = {"device": device, "zone": zone}
         if effect == "off":
             params["color"] = "off"
+            if self._light["per_key"]:
+                with self._frame_lock:
+                    self._light["frame"] = {str(k["usage"]): "000000" for k in self._light["layout"]}
         elif effect == "cycle":
             params.update(color="cycle", period=period, brightness=brightness)
+        elif effect == "breathing":
+            params.update(color="breathing", rgb=color, period=period, brightness=brightness)
         else:
             params["color"] = color
             if self._light["per_key"]:
@@ -447,13 +516,40 @@ class Backend(QObject):
         state.setdefault("zones", {})
         if zone == "all":
             state["zones"].clear()
-        state["zones"][zone] = {"color": params["color"]}
+        state["zones"][zone] = {k: params[k] for k in ("color", "rgb", "period", "brightness") if k in params}
+        state.pop("animation", None)
         self.lightingChanged.emit()
 
         def work():
             try:
                 client = service.Client(kind="gui")
                 client.call("set_color", params)
+                client.close()
+            except Exception as error:
+                self._light_status = str(error).split(": ", 1)[-1]
+                self.lightingChanged.emit()
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot(str, str, str, int, int, str)
+    def applyAnimation(self, effect, color, background, period, brightness, direction):
+        """Start a software animation on the open keyboard (see animations.py)."""
+        params = {"device": self._light["device"], "effect": effect, "color": color,
+                  "background": background, "period": period, "brightness": brightness,
+                  "direction": direction}
+        params = {k: v for k, v in params.items() if v not in ("", 0)}
+        try:
+            spec = animations.normalize(params)
+        except (ValueError, lighting.LightingError) as error:
+            self._light_status = str(error)
+            self.lightingChanged.emit()
+            return
+        self._light["state"] = {"mode": "animation", "animation": spec}
+        self.lightingChanged.emit()
+
+        def work():
+            try:
+                client = service.Client(kind="gui")
+                client.call("set_effect", params)
                 client.close()
             except Exception as error:
                 self._light_status = str(error).split(": ", 1)[-1]
