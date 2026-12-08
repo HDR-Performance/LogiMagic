@@ -1,0 +1,68 @@
+"""Verify playback visualization from deterministic mono PCM."""
+
+import math
+import struct
+import unittest
+from unittest.mock import Mock
+
+from logimagic_core.audio_visualizer import AudioAnimation, normalize_audio
+from logimagic_core.hal.playback_audio import SAMPLE_RATE
+
+KEYS = [{"usage": key, "x": x, "y": 0, "w": 1, "h": 1} for key, x in enumerate((0, 4, 8), start=4)]
+DARK = dict.fromkeys((4, 5, 6), bytes(3))
+
+
+class AudioVisualizerTest(unittest.TestCase):
+    def test_normalization_validates_custom_palettes_and_brightness(self) -> None:
+        self.assertEqual(
+            normalize_audio({"palette": ["#FF3300"], "brightness": 60}),
+            {
+                "effect": "audio",
+                "style": "spectrum",
+                "palette": ["ff3300"],
+                "brightness": 60,
+            },
+        )
+        for params in (
+            {"style": "unknown"},
+            {"palette": []},
+            {"palette": ["ffffff"] * 4},
+            {"palette": [42]},
+            {"brightness": 0},
+            {"brightness": 101},
+        ):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                normalize_audio(params)
+
+    def test_mono_gain_and_stale_samples(self) -> None:
+        read = Mock(side_effect=[b"", struct.pack("<h", 32767) * 1024, b"", b"", bytes(2048)])
+        effect = AudioAnimation(normalize_audio({"style": "mono", "palette": ["fe8042"], "brightness": 50}), KEYS, read)
+        self.assertEqual(effect.frame(0), DARK)
+        lit = dict.fromkeys(DARK, bytes.fromhex("7f4021"))
+        self.assertEqual(effect.frame(0.02), lit)
+        self.assertEqual(effect.frame(0.10), lit)
+        self.assertEqual(effect.frame(0.18), DARK)
+        self.assertEqual(effect.frame(0.20), DARK)
+
+    def test_spectrum_bands_light_the_matching_keyboard_zone(self) -> None:
+        for expected, frequency in enumerate((145, 930, 5000), start=4):
+            with self.subTest(frequency=frequency):
+                samples = [
+                    round(8192 * math.sin(sample * 2 * math.pi * frequency / SAMPLE_RATE)) for sample in range(1024)
+                ]
+                block = struct.pack("<1024h", *samples)
+                effect = AudioAnimation(normalize_audio({"palette": ["ffffff"]}), KEYS, lambda: block)
+                frame = effect.frame(0)
+                self.assertGreater(frame[expected][0], 180)
+                self.assertLess(max(value[0] for key, value in frame.items() if key != expected), 45)
+
+    def test_headroom_and_thermal_use_the_custom_palette(self) -> None:
+        palette = ["ff0000", "00ff00", "0000ff"]
+        for style, amplitudes in (("headroom", (2048, 20000, 32767)), ("thermal", (512, 3072, 16384))):
+            for expected, amplitude in enumerate(amplitudes):
+                with self.subTest(style=style, amplitude=amplitude):
+                    block = struct.pack("<h", amplitude) * 1024
+                    effect = AudioAnimation(normalize_audio({"style": style, "palette": palette}), KEYS, lambda: block)
+                    pixel = effect.frame(0)[4]
+                    self.assertGreater(pixel[expected], 0)
+                    self.assertEqual(sum(bool(channel) for channel in pixel), 1)

@@ -43,6 +43,13 @@ Worked in order. Items 2-6 run in parallel on separate branches
 - [ ] Observe the startup effect on both keyboards during power-up.
 - [ ] Capture G HUB changes to G512 onboard lighting and G515 PC-state
       lighting before implementing those controls.
+- [x] Add stock and custom one-, two-, and three-color Ripple on the G515.
+      Confirm two- and three-color frames are accepted after physical keypresses.
+- [x] Add the optional playback Audio Visualizer for G512 and G515 with four
+      display styles, custom palettes, and brightness. Verify the controls
+      offscreen and the live Linux monitor with synthetic audio.
+- [ ] Observe all Audio Visualizer styles on both keyboards with the camera,
+      including G515 idle and wake while playback continues.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
       The user still sees issues after the frame pacing and busy-retry fix.
       Effects reportedly freeze on a static frame after changing either the

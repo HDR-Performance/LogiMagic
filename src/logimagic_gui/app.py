@@ -21,6 +21,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from logimagic_core import animations, commands, layouts, lighting, macro_editor, macros, mcp_server, service
+from logimagic_core.audio_visualizer import normalize_audio
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -415,6 +416,8 @@ class Backend(QObject):
         if state.get("mode") == "freestyle":
             return None
         effect = state.get("zones", {}).get("all") or {}
+        if effect.get("color") == "ripple" and effect.get("palette"):
+            return {"effect": "ripple"}
         if effect.get("color") == "breathing":
             return {
                 "effect": "breathing",
@@ -445,6 +448,7 @@ class Backend(QObject):
             return {
                 "effect": color,
                 "color": effect.get("rgb", ""),
+                "palette": effect.get("palette", []),
                 "period": effect.get("period", 0),
                 "brightness": effect.get("brightness", 100),
             }
@@ -457,6 +461,8 @@ class Backend(QObject):
             self._animation_preview = None
             return {}
         device = self._light["device"]
+        if spec["effect"] in ("audio", "ripple"):
+            return self.call("lighting_frame", {"device": device}) or {}
         if self._animation_preview is None or self._animation_preview[:2] != (device, spec):
             animation = animations.Animation(animations.normalize(spec), self._light["layout"])
             self._animation_preview = (device, spec, animation, time.monotonic())
@@ -476,6 +482,8 @@ class Backend(QObject):
         """Key colours for a home-screen preview, from the saved lighting."""
         state = self._saved_lighting.get(device, {})
         if state.get("mode") == "animation" and state.get("animation") and device in layouts.LAYOUTS:
+            if state["animation"].get("effect") == "audio":
+                return {}
             try:
                 spec = animations.normalize(state["animation"])
                 frame = animations.Animation(spec, layouts.layout(device), seed=1).frame(spec["period"] / 4000)
@@ -583,6 +591,25 @@ class Backend(QObject):
 
         threading.Thread(target=work, daemon=True).start()
 
+    @Slot(str, "QVariantList")
+    def applyRipple(self, zone, colors):
+        """Apply the selected stock, single-color, or multicolor G515 Ripple."""
+        if self._light["device"] != "g515":
+            return
+        preset = {"color": "ripple"}
+        if len(colors) == 1:
+            preset["rgb"] = colors[0]
+        elif colors:
+            preset["palette"] = list(colors)
+        state = self._light.setdefault("state", {})
+        state["mode"] = "preset"
+        zones = state.setdefault("zones", {})
+        if zone == "all":
+            zones.clear()
+        zones[zone] = preset
+        self.lightingChanged.emit()
+        self._async("ripple", "set_color", {"device": "g515", "zone": zone, **preset})
+
     @Property(bool, notify=lightingChanged)
     def syncingLighting(self):
         return self._syncing_lighting
@@ -604,6 +631,25 @@ class Backend(QObject):
                 "brightness": brightness,
             },
         )
+
+    @Slot(str, "QVariantList", int)
+    def applyAudio(self, style, colors, brightness):
+        """Start the selected playback visualizer for the open keyboard."""
+        device = self._light["device"]
+        params = {
+            "device": device,
+            "effect": "audio",
+            "style": style,
+            "palette": list(colors),
+            "brightness": brightness,
+        }
+        try:
+            normalize_audio(params)
+        except (ValueError, lighting.LightingError) as error:
+            self._light_status = str(error)
+            self.lightingChanged.emit()
+            return
+        self._async(f"audio:{device}", "set_effect", params)
 
     @Slot(str, str, str, int, int, str)
     def applyAnimation(self, effect, color, background, period, brightness, direction):
@@ -665,6 +711,18 @@ class Backend(QObject):
     def _on_done(self, tag, result):
         error = result.get("error") if isinstance(result, dict) else None
         if tag.startswith("info:") and tag != f"info:{self._info_seq}":
+            return
+        if tag.startswith("audio:"):
+            device = tag.split(":", 1)[1]
+            if device == self._light["device"]:
+                self._light_status = error or ""
+                if not error:
+                    self._light["state"] = {
+                        "mode": "animation",
+                        "animation": {k: v for k, v in result.items() if k != "ok"},
+                        "lighting_tab": "animations",
+                    }
+                self.lightingChanged.emit()
             return
         if tag.startswith("startup:"):
             device = tag.split(":", 1)[1]

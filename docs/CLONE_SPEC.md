@@ -52,7 +52,7 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | T1 | Per-key Freestyle | UI; CAP 8081 | PASS: writes ranges, including modifiers at 0x68–0x6F |
-| T2 | Presets: Fixed, Off, Breathing, Cycle and Ripple | UI; 8071 effect inventory and G HUB capture | PARTIAL: Fixed and Off paint keys. Breathing and Ripple use native G515 effects, and Cycle runs in the service. Ripple exposes color and uses the keyboard's default rate. Preset changes during idle remain open |
+| T2 | Presets: Fixed, Off, Breathing, Cycle and Ripple | UI; 8071 effect inventory and G HUB capture | PARTIAL: Fixed and Off paint keys. Breathing and single-color Ripple use native G515 effects. Cycle and multicolor Ripple run in the service. Preset changes during idle remain open |
 | T2b | Lighting kept through idle, wake and reconnect | CAP 8071 event 1, receiver 0x41 | PARTIAL: idle seen live. Ordered idle/wake handling, per-key takeover and retry after a busy response verified with simulated hardware. Deep-idle wake still needs a live check |
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: captured F12 → A and F11 → macro samples. General row encoding and macro references still need validation |
 | T4 | Game Mode | UI; CAP 4523 | PARTIAL: add Caps Lock and F12 to the default bitmap and restore defaults. Request checked against capture. Full control-to-key mapping and live LogiMagic checks remain open |
@@ -73,3 +73,8 @@ Evidence key:
 | A7 | MCP settings inside LogiMagic (LogiMagic-only) | — | PASS: access switch, commands to copy, connection test, client list, tool list |
 | A8 | Device firmware shown | UI settings; feature 0003 | PASS: all three devices |
 | A9 | Home grid/list toggle | UI | PASS: both layouts rendered offscreen at 1024 × 768; opening a device and returning with Esc checked |
+
+## LogiMagic extensions
+
+The optional Audio Visualizer on G512 and G515 reads the Linux playback monitor
+and drives per-key frames in Headroom, Spectrum, Thermal, or Monochrome mode.

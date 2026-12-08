@@ -400,3 +400,14 @@ interface's support for short reports. LogiMagic can force a long
 report where the feature requires it. The packet fixture uses synthetic
 software and feature IDs with the captured G515 5000 ms Breathing
 payload.
+
+### G515 Ripple palette input
+
+The paired G515 (`046d:40b4`) exposes keyboard input report `01` on
+a separate hidraw node. Its descriptor places eight modifier bits
+(usages `e0` through `e7`) immediately after the report ID, followed by
+112 bits for usages `04` through `73`. Both fields use least-significant
+bit first within each byte. Compare consecutive reports to detect new
+presses. Multicolor Ripple uses these transitions as local triggers
+and sends per-key color frames with `8081`. The firmware Ripple preset
+continues to accept a single RGB value.

@@ -148,7 +148,18 @@ open.
     options with all connected devices and saves them in the active profile.
     Device Settings can enable or disable the firmware startup effect on
     the G512 and G515 while preserving the stored effect parameters.
-    The G515 also offers a native Ripple preset with a selectable color.
+    The G515 Ripple preset supports Stock, one custom color, and palettes
+    of two or three colors. In a palette, each keypress starts a ripple in
+    the next color. Multicolor mode uses the paired G515 keyboard report
+    interface for local lighting triggers.
+    On both keyboards, choose **Animations → Audio Visualizer** and press
+    **Start visualizer** to react to the default playback output. **Headroom**
+    shows normal, strong, and near-full-scale signal levels. **Spectrum**
+    lights the left, center, and right for bass, mids, and highs.
+    **Thermal** maps quiet-to-loud energy to a heat palette.
+    Choose one to three colors, or one color in **Monochrome**. Silent
+    output leaves the keys dark. Selecting another effect stops monitoring.
+    The visualizer uses `pactl` and `parec` with PulseAudio or PipeWire's Pulse server.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are
     the defaults (both Windows keys); **Restore default settings** goes back

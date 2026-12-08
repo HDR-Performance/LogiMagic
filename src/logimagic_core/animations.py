@@ -151,6 +151,7 @@ class Sink8081:
         self.light = None
         self.need_select = True
         self.need_control = False
+        self.last_frame = None
 
     def send(self, frame):
         with self.lock:
@@ -161,11 +162,15 @@ class Sink8081:
             if self.need_select:
                 self.light._keys_8081(frame, None)
                 self.need_select = self.need_control = False
+                self.last_frame = frame
                 return
             if self.need_control:
                 self.light.take_control()
                 self.need_control = False
-            self.light.send_ranges_8081(frame)
+                self.last_frame = None
+            if frame != self.last_frame:
+                self.light.send_ranges_8081(frame)
+                self.last_frame = frame
 
     def reset(self, select=True):
         """Renew control before the next frame, reselecting per-key mode if requested."""
@@ -179,7 +184,7 @@ class Sink8081:
         with self.lock:
             if self.dev:
                 self.dev.close()
-            self.dev = self.light = None
+            self.dev = self.light = self.last_frame = None
 
 
 class Sink8080:

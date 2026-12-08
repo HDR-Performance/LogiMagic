@@ -32,12 +32,16 @@ from . import (
     macros,
     profiles,
 )
+from .audio_visualizer import AudioAnimation, normalize_audio
 from .config import DEVICES, config_dir
 from .config import socket_path as socket_path
+from .hal.g515_keys import RippleInput
 from .hal.keyboard_activity import KeyboardActivity
+from .hal.playback_audio import PlaybackAudio
 from .hal.uinput import KEY_CODES, REL_HWHEEL, VirtualInput, tap_chord
 from .ipc import Client as Client
 from .ipc import serve as serve
+from .ripple import RippleAnimation
 
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
 KEEPER_SW_ID = 0x0E
@@ -277,6 +281,8 @@ class Service:
             animator = self.animators.get(name)
             if animator:
                 frame = animator.last_frame
+            elif state["animation"].get("effect") == "audio":
+                frame = {key["usage"]: bytes(3) for key in layouts.layout(name)}
             else:
                 frame = animations.Animation(animations.normalize(state["animation"]), layouts.layout(name)).frame(0.0)
             return {str(k): v.hex() for k, v in frame.items()}
@@ -290,6 +296,11 @@ class Service:
         color = effect.get("color", "")
         if color == "breathing" and name == "g515":
             color = effect.get("rgb") or "ffffff"
+        if color == "ripple" and effect.get("palette"):
+            animator = self.animators.get(name)
+            if animator:
+                return {str(key): rgb.hex() for key, rgb in animator.last_frame.items()}
+            color = "000000"
         if color == "off":
             color = "000000"
         if len(color) != 6 or color == "ripple":
@@ -303,6 +314,8 @@ class Service:
                 with self.lighting_write_lock:
                     animator = self.animators.get(name)
                     if animator:
+                        if idle and isinstance(animator.animation, AudioAnimation):
+                            return True
                         if not idle:
                             animator.resume(select=True)
                             self.log.add(
@@ -323,6 +336,7 @@ class Service:
                         name == "g515"
                         and state.get("mode") == "preset"
                         and effect.get("color") in ("breathing", "ripple")
+                        and not effect.get("palette")
                     ):
                         if not idle:
                             self.set_color({"device": name, "zone": zone, **effect}, "restore")
@@ -415,7 +429,17 @@ class Service:
 
         sink = (animations.Sink8081 if name == "g515" else animations.Sink8080)(opener, self.light_locks[name])
         extra = sink.keys() if isinstance(sink, animations.Sink8080) else ()
-        animation = animations.Animation(spec, layouts.layout(name), extra)
+        if spec["effect"] == "ripple":
+            activity = RippleInput()
+            animation = RippleAnimation(
+                layouts.layout(name), [bytes.fromhex(color) for color in spec["palette"]], activity.presses
+            )
+        elif spec["effect"] == "audio":
+            activity = PlaybackAudio()
+            animation = AudioAnimation(spec, layouts.layout(name), activity.samples, extra)
+        else:
+            activity = KeyboardActivity(DEVICES[name][0]) if name == "g512" else None
+            animation = animations.Animation(spec, layouts.layout(name), extra)
 
         def on_error(error):
             self.log.add("error", where=f"animation {name}", message=str(error))
@@ -425,7 +449,7 @@ class Service:
             sink,
             animations.FPS[name],
             on_error,
-            activity=KeyboardActivity(DEVICES[name][0]) if name == "g512" else None,
+            activity=activity,
         )
         with self.animators_lock:
             self.animators[name] = animator
@@ -928,33 +952,55 @@ class Service:
                     },
                     client,
                 )
+            palette = None
+            if "palette" in params:
+                requested = params["palette"]
+                if (
+                    name != "g515"
+                    or color != "ripple"
+                    or zone not in ("all", "primary")
+                    or not isinstance(requested, list)
+                    or not 2 <= len(requested) <= 3
+                ):
+                    raise ValueError("Ripple palettes require two or three colors on the G515")
+                if any(not isinstance(value, str) for value in requested):
+                    raise ValueError("Ripple palette colors must be RGB hex strings")
+                colors = [lighting.parse_color(value) for value in requested]
+                if any(len(rgb) != 3 for rgb in colors):
+                    raise ValueError("Ripple palette colors must contain three RGB bytes")
+                palette = [rgb.hex() for rgb in colors]
             self._stop_animation(name)
-            with self.light_locks[name], self._open_light(name) as dev:
-                light = lighting.Lighting(dev)
-                if color == "off":
-                    light.off(zone)
-                elif color == "cycle":
-                    light.cycle(int(params.get("period", 8000)), int(params.get("brightness", 100)), zone)
-                elif color == "breathing":
-                    breathe = light.g515_breathe if name == "g515" else light.breathe
-                    breathe(
-                        lighting.parse_color(params.get("rgb") or "ffffff"),
-                        int(params.get("period", 4000)),
-                        int(params.get("brightness", 100)),
-                        zone,
-                    )
-                elif color == "onboard":
-                    light.release_control()
-                elif name == "g515" and color == "ripple":
-                    light.g515_ripple(lighting.parse_color(params.get("rgb") or "ffffff"), zone)
-                elif name == "g512" and color in lighting.G512_EFFECT_PRESETS:
-                    light.g512_preset(color, zone)
-                else:
-                    light.fixed(lighting.parse_color(color), zone)
+            if palette:
+                self._start_animation(name, {"effect": "ripple", "palette": palette})
+            else:
+                with self.light_locks[name], self._open_light(name) as dev:
+                    light = lighting.Lighting(dev)
+                    if color == "off":
+                        light.off(zone)
+                    elif color == "cycle":
+                        light.cycle(int(params.get("period", 8000)), int(params.get("brightness", 100)), zone)
+                    elif color == "breathing":
+                        breathe = light.g515_breathe if name == "g515" else light.breathe
+                        breathe(
+                            lighting.parse_color(params.get("rgb") or "ffffff"),
+                            int(params.get("period", 4000)),
+                            int(params.get("brightness", 100)),
+                            zone,
+                        )
+                    elif color == "onboard":
+                        light.release_control()
+                    elif name == "g515" and color == "ripple":
+                        light.g515_ripple(lighting.parse_color(params.get("rgb") or "ffffff"), zone)
+                    elif name == "g512" and color in lighting.G512_EFFECT_PRESETS:
+                        light.g512_preset(color, zone)
+                    else:
+                        light.fixed(lighting.parse_color(color), zone)
             if client != "restore":
                 state = self.lighting_state.setdefault(name, {})
                 state["mode"] = "preset"
                 effect = {k: params[k] for k in ("color", "rgb", "period", "brightness") if k in params}
+                if palette:
+                    effect["palette"] = palette
                 zones = state.setdefault("zones", {})
                 if zone == "all":
                     zones.clear()
@@ -1056,9 +1102,9 @@ class Service:
             name = params["device"]
             if name not in layouts.LAYOUTS:
                 raise ValueError("software effects run on the per-key keyboards (g512, g515)")
-            spec = animations.normalize(params)
+            spec = normalize_audio(params) if params.get("effect") == "audio" else animations.normalize(params)
             animator = self.animators.get(name)
-            if animator:
+            if animator and animator.animation.spec["effect"] not in ("audio", "ripple") and spec["effect"] != "audio":
                 animator.update(animations.Animation(spec, layouts.layout(name), animator.animation.extra))
                 if client != "restore":
                     if animator.activity:
@@ -1066,6 +1112,7 @@ class Service:
                     if animator.paused:
                         animator.resume(select=True)
             else:
+                self._stop_animation(name)
                 self._start_animation(name, spec)
             if client != "restore":
                 tab = (
@@ -1077,6 +1124,10 @@ class Service:
                 self._save_lighting()
             self.log.add("lighting", device=name, color=f"animation {spec['effect']}", zone="keys", source=client)
             return {"ok": True, **spec}
+
+    def lighting_frame(self, params, client):
+        """Return the latest rendered colors without querying hardware."""
+        return self.desired_frame(params["device"])
 
     # ----- settings, clients and device settings -------------------------------
     def get_settings(self, params, client):
@@ -1618,6 +1669,7 @@ class Service:
         "sync_lighting": sync_lighting,
         "set_inactivity": set_inactivity,
         "set_effect": set_effect,
+        "lighting_frame": lighting_frame,
         "get_settings": get_settings,
         "set_setting": set_setting,
         "list_clients": list_clients,

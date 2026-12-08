@@ -14,7 +14,8 @@ scripts/build-release.sh
 
 Use `.[dev]` for headless development. The GUI uses the optional PySide6
 dependency. The `scan` command uses Solaar from the distribution package
-manager when installed.
+manager when installed. Audio Visualizer requires `pactl`, `parec`, and a
+running PulseAudio or PipeWire Pulse session with an output monitor.
 
 ## Device access
 

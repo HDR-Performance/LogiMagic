@@ -16,6 +16,30 @@ Column {
     property string animation: "breathing"
     property color starBackground: "#101040"
     property string direction: "right"
+    property int rippleCount: 0
+    property var rippleColors: ["ff3048", "37cffa", "9a5cff"]
+    readonly property var audioStyles: [
+        {key: "headroom", label: "Headroom", colors: ["22d653", "ffc447", "ff3030"]},
+        {key: "spectrum", label: "Spectrum", colors: ["ff4730", "a5eb38", "4389ff"]},
+        {key: "thermal", label: "Thermal", colors: ["33148c", "f14036", "fff589"]},
+        {key: "mono", label: "Monochrome", colors: ["45f5c6"]}
+    ]
+    property int audioStyleIndex: 1
+    readonly property var audioStyle: audioStyles[audioStyleIndex]
+    property int audioColorCount: 3
+    property var audioColors: audioStyles[1].colors.slice()
+    readonly property bool audioSelected: animation === "audio"
+
+    function selectAudioStyle(index) {
+        audioStyleIndex = index
+        audioColors = audioStyle.colors.slice()
+        audioColorCount = audioColors.length
+    }
+
+    function applyRipple() {
+        backend.applyRipple(ctx.zone, rippleCount === 1 ? [ctx.hex(ctx.paintColor)]
+                            : rippleColors.slice(0, rippleCount))
+    }
 
     function selectPreset(effect) {
         if (ctx.effect !== effect && (effect === "cycle" || effect === "breathing"))
@@ -25,23 +49,41 @@ Column {
     }
 
     function applyPreset() {
+        if (ctx.device === "g515" && ctx.effect === "ripple") {
+            applyRipple()
+            return
+        }
         backend.applyEffect(ctx.zone, ctx.effect, ctx.hex(ctx.paintColor),
                             periodSlider.value, brightSlider.value)
     }
 
     function loadSaved() {
         const saved = backend.lightEffect
+        if (saved.effect !== "audio") {
+            selectAudioStyle(1)
+            if (audioSelected) animation = "breathing"
+            if (!saved.software) animationBrightness.value = 100
+        }
         if (saved.effect === "freestyle") {
             ctx.lightTab = 1
             return
         }
-        if (saved.software && (saved.tab === "animations" || (!saved.tab
+        if (saved.software && (saved.effect === "audio" || saved.tab === "animations" || (!saved.tab
                 && (ctx.device === "g512" || saved.effect === "wave" || saved.effect === "starlight")))) {
             animation = saved.effect
-            animationPeriod.value = saved.period
+            if (saved.period) animationPeriod.value = saved.period
             animationBrightness.value = saved.brightness
             if (saved.direction) direction = saved.direction
             if (saved.background) starBackground = "#" + saved.background
+            if (saved.effect === "audio") {
+                const styleIndex = audioStyles.findIndex(style => style.key === saved.style)
+                selectAudioStyle(styleIndex < 0 ? 1 : styleIndex)
+                if (saved.palette && saved.palette.length) {
+                    const count = audioStyle.key === "mono" ? 1 : Math.min(3, saved.palette.length)
+                    audioColors = saved.palette.slice(0, count).concat(audioColors.slice(count))
+                    audioColorCount = count
+                }
+            }
             ctx.lightTab = 2
         } else {
             if (saved.tab === "presets") ctx.lightTab = 0
@@ -50,6 +92,11 @@ Column {
             brightSlider.value = saved.brightness || 100
         }
         if (saved.color) ctx.paintColor = "#" + saved.color
+        if (ctx.device === "g515" && saved.effect === "ripple") {
+            rippleCount = saved.palette && saved.palette.length ? saved.palette.length : saved.color ? 1 : 0
+            if (rippleCount > 1)
+                rippleColors = saved.palette.concat(rippleColors).slice(0, 3)
+        }
     }
 
     Component.onCompleted: loadSaved()
@@ -116,9 +163,51 @@ Column {
         ColorPicker {
             theme: Theme
             visible: ctx.effect === "fixed" || ctx.effect === "breathing"
-                     || (ctx.device === "g515" && ctx.effect === "ripple")
+                     || (ctx.device === "g515" && ctx.effect === "ripple" && panel.rippleCount === 1)
             color: ctx.paintColor
             onPicked: (value) => { ctx.paintColor = value; panel.applyPreset() }
+        }
+        Column {
+            visible: ctx.device === "g515" && ctx.effect === "ripple"
+            width: parent.width
+            spacing: 8
+            SectionLabel { text: "Ripple colors" }
+            ComboBox {
+                width: parent.width
+                model: ["Stock", "1 color", "2 colors", "3 colors"]
+                currentIndex: panel.rippleCount
+                onActivated: index => panel.rippleCount = index
+            }
+            Repeater {
+                model: parent.visible && panel.rippleCount > 1 ? panel.rippleCount : 0
+                delegate: Row {
+                    required property int index
+                    spacing: 8
+                    Rectangle {
+                        width: 22; height: 22; radius: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: /^[0-9a-fA-F]{6}$/.test(paletteHex.text) ? "#" + paletteHex.text : Theme.panelRaised
+                    }
+                    TextField {
+                        id: paletteHex
+                        width: 100
+                        placeholderText: "Color " + (index + 1)
+                        text: panel.rippleColors[index]
+                        validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{6}/ }
+                        onTextEdited: {
+                            const colors = panel.rippleColors.slice()
+                            colors[index] = text
+                            panel.rippleColors = colors
+                        }
+                    }
+                }
+            }
+            GButton {
+                label: "Apply Ripple"
+                enabled: panel.rippleCount < 2
+                         || panel.rippleColors.slice(0, panel.rippleCount).every(c => /^[0-9a-fA-F]{6}$/.test(c))
+                onClicked: panel.applyRipple()
+            }
         }
         Column {
             visible: ctx.effect === "cycle" || ctx.effect === "breathing"
@@ -159,14 +248,15 @@ Column {
             spacing: 8
             Repeater {
                 model: [["breathing", "Breathing", 4000], ["cycle", "Color cycle", 8000],
-                        ["wave", "Color wave", 4000], ["starlight", "Starlight", 1500]]
+                        ["wave", "Color wave", 4000], ["starlight", "Starlight", 1500],
+                        ["audio", "Audio Visualizer"]]
                 delegate: Chip {
                     required property var modelData
                     label: modelData[1]
                     on: panel.animation === modelData[0]
                     onClicked: {
                         panel.animation = modelData[0]
-                        animationPeriod.value = modelData[2]
+                        if (modelData[2]) animationPeriod.value = modelData[2]
                     }
                 }
             }
@@ -200,15 +290,74 @@ Column {
             currentIndex: model.indexOf(panel.direction)
             onActivated: panel.direction = currentText
         }
-        SectionLabel { text: "Period  " + animationPeriod.value + " ms" }
-        Slider { id: animationPeriod; width: parent.width; from: 300; to: 60000; stepSize: 100; value: 4000 }
+        Column {
+            visible: panel.audioSelected
+            width: parent.width
+            spacing: 8
+            SectionLabel { text: "Style" }
+            ComboBox {
+                width: parent.width
+                model: panel.audioStyles
+                textRole: "label"
+                currentIndex: panel.audioStyleIndex
+                onActivated: index => panel.selectAudioStyle(index)
+            }
+            SectionLabel { text: "Palette" }
+            ComboBox {
+                visible: panel.audioStyle.key !== "mono"
+                width: parent.width
+                model: ["1 color", "2 colors", "3 colors"]
+                currentIndex: panel.audioColorCount - 1
+                onActivated: index => panel.audioColorCount = index + 1
+            }
+            Repeater {
+                model: panel.audioSelected ? panel.audioColorCount : 0
+                delegate: Row {
+                    required property int index
+                    spacing: 8
+                    Rectangle {
+                        width: 22; height: 22; radius: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: colorField.acceptableInput ? "#" + colorField.text : Theme.panelRaised
+                    }
+                    TextField {
+                        id: colorField
+                        width: 100
+                        placeholderText: "Color " + (index + 1)
+                        text: panel.audioColors[index]
+                        validator: RegularExpressionValidator { regularExpression: /[0-9a-fA-F]{6}/ }
+                        onTextEdited: {
+                            const colors = panel.audioColors.slice()
+                            colors[index] = text
+                            panel.audioColors = colors
+                        }
+                    }
+                }
+            }
+        }
+        SectionLabel { visible: !panel.audioSelected; text: "Period  " + animationPeriod.value + " ms" }
+        Slider {
+            id: animationPeriod
+            visible: !panel.audioSelected
+            width: parent.width
+            from: 300; to: 60000; stepSize: 100; value: 4000
+        }
         SectionLabel { text: "Brightness  " + animationBrightness.value + "%" }
         Slider { id: animationBrightness; width: parent.width; from: 1; to: 100; stepSize: 1; value: 100 }
         GButton {
-            label: "Start animation"
-            enabled: panel.animation !== "starlight" || backgroundHex.acceptableInput
-            onClicked: backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
-                                              animationPeriod.value, animationBrightness.value, panel.direction)
+            label: panel.audioSelected ? "Start visualizer" : "Start animation"
+            enabled: panel.audioSelected
+                     ? panel.audioColors.slice(0, panel.audioColorCount).every(c => /^[0-9a-fA-F]{6}$/.test(c))
+                     : panel.animation !== "starlight" || backgroundHex.acceptableInput
+            onClicked: {
+                if (panel.audioSelected) {
+                    backend.applyAudio(panel.audioStyle.key, panel.audioColors.slice(0, panel.audioColorCount),
+                                       animationBrightness.value)
+                } else {
+                    backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
+                                           animationPeriod.value, animationBrightness.value, panel.direction)
+                }
+            }
         }
     }
 

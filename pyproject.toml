@@ -52,6 +52,10 @@ files = [
     "src/logimagic_core/inventory.py",
     "src/logimagic_core/protocol/framing.py",
     "src/logimagic_core/protocol/rgb_frames.py",
+    "src/logimagic_core/ripple.py",
+    "src/logimagic_core/audio_visualizer.py",
+    "src/logimagic_core/hal/playback_audio.py",
+    "src/logimagic_core/hal/g515_keys.py",
     "src/logimagic_core/hal/keyboard_activity.py",
 ]
 follow_imports = "skip"
