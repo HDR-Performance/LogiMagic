@@ -116,6 +116,79 @@ screenshot of the running app in the VM.
   `dls-slider`, `dls-switch`, `dls-tabs`, `dls-dialog`, `dls-chip`, and so on).
   LogiMagic needs equivalents.
 
+### Observed live with the G502 (December 8, 2026)
+
+The G502 was passed through to the VM for about 10 minutes. G HUB was only
+browsed; no settings were applied. The screenshots are in
+`~/Work/targets/ghub/screenshots/` and are not committed because they contain
+Logitech artwork.
+
+- **Home:** a promo banner and one card per device. In the grid view a card
+  shows the name, active profile icon, render and two quick buttons: lighting
+  and on-board memory mode. A grid/list toggle sits at the top right; the
+  list view uses wide rows.
+- **Device page:**
+  - The header has a back arrow, the device name, the profile selector and
+    account.
+  - A left icon rail holds Sensitivity, Assignments and LIGHTSYNC, with
+    device settings at the bottom.
+  - A 310 px panel slides out next to the rail, and the canvas on the right
+    shows the device render with labelled callouts.
+  - Each panel title has a lock icon. Closed means the setting is
+    per-profile; open means persistent.
+  - **Esc navigates back.** It does not only close a dropdown.
+- **Assignments:**
+  - Five tabs: Commands (grouped shortcuts such as Editing → Ctrl+V Paste),
+    Keys, Actions (integrations such as OBS and Discord), Macros (Create new
+    macro; list shows macro name and its G-button) and System (Launch
+    application; a Mouse group showing each function and its G-number).
+  - Every tab has a search box, and items are assigned by dragging them onto
+    a callout.
+  - The canvas has View 1 (top) and View 2 (side). A Default/G-Shift switch
+    turns red for G-Shift, where unassigned callouts are greyed out.
+  - DPI functions are labelled in amber.
+  - G502 button map: G1 Primary, G2 Secondary, G3 Middle, G4 Back,
+    G5 Forward, G6 DPI Shift, G7 DPI Down, G8 (user macro), G9 DPI Up,
+    G10 Scroll Right, G11 Scroll Left. Onboard ROM button index *i* is
+    G(*i*+1); see [the Solaar baseline](solaar-baseline.md).
+- **Sensitivity (DPI):**
+  - Up to 5 levels shown as numbers with the current one underlined, plus
+    one DPI-shift level (amber diamond). This profile has 1200, 1600 and
+    2000, with a shift of 2500. The onboard ROM holds 1200, 2400, 3200 and
+    6400.
+  - The slider is non-linear: ticks at 100, 1000, 2000, 3000 and 4000, then
+    compressed up to 14800 and 25600.
+  - Click the slider to add a level, drag a level off to delete it, and click
+    a number to type a value.
+  - Report rate is a radio row: 1000, 500, 250 or 125.
+  - Also "Assign these to your mouse" and "Restore default settings".
+- **LIGHTSYNC:**
+  - Windows Dynamic Lighting toggle and Primary/Logo zone tabs.
+  - Effect dropdown: Off, Fixed, Cycle, Breathing, Screen Sampler and Audio
+    Visualizer. The last two are software-driven.
+  - Effect rate in ms and effect brightness in %.
+  - "Sync lighting zones" and "Sync lighting options".
+- **Device settings** (full page):
+  - Firmware version, shown as "127.3.10" where Solaar shows
+    `U1 27.03.B0010`, and its update status.
+  - DPI lighting (always on) and device startup effect checkboxes.
+  - On-board memory mode toggle with slots 1-5 and "Restore all profile
+    slots to default".
+- **Profiles tab:**
+  - Sidebar filter (All, Active, Disabled, with counts).
+  - Profile switching options: enable automatic switching and a persistent
+    profile selector.
+  - App cards (Desktop plus detected games) and "Add games & apps".
+- **Profile selector:** a dropdown of `App: Profile` entries plus
+  Manage profiles.
+- **General Settings:**
+  - Sidebar: General, Updates, Share Feedback, Beta Features, Analytics,
+    About.
+  - Toggle rows with a title and subtitle: launch on login, automatically
+    disable lighting, game lighting control, system notifications and
+    recommendations.
+  - Persistent profile, language, reset guides, and the device pairing tool.
+
 For LogiMagic, match the layout, navigation, panel set and workflows. Use our
 own icons, fonts, wording, branding and device art. Logitech's assets,
 string text and trade dress must not ship in this MIT repository.
