@@ -110,6 +110,12 @@ open.
     yet.
   - **LIGHTSYNC:** Presets (Fixed, Cycle, Off, per zone) and Freestyle
     (paint brush or select per key, quick groups, colours on device).
+  - **Game mode** (G512): click keys on the keyboard to disable them while
+    the keyboard's Game Mode key is on. Red keys are yours, amber ones are
+    the defaults (both Windows keys); **Restore default settings** goes back
+    to those. The list is saved and sent again when the service starts. The
+    keyboard can't report whether Game Mode is on; its key light shows it.
+    The G515's Game Mode isn't decoded yet.
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
 - **Profiles** (and the selector at the top right): Desktop plus
@@ -137,6 +143,11 @@ open.
   - **About.**
 
 Esc goes back, as in G HUB.
+
+Smoke check (G512 Game Mode): open the G512's Game mode section and click
+Caps Lock. It turns red and the count goes up by one. Press the keyboard's
+Game Mode key: Caps Lock does nothing until you press it again. Click Caps
+Lock again to enable it.
 
 Smoke check: switch on Test input, choose `lm rep`, set 1000 ms and press
 "Click in 3 s" with the cursor over the mouse pad. The pad shows about 10
@@ -173,10 +184,10 @@ claude mcp add logimagic -- /path/to/logimagic mcp
 
 Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_keys`,
 `get_assignments`, `assign`, `set_dpi_levels`, `set_dpi`, `set_report_rate`,
-`set_fn_inversion`, `list_macros`, `run_macro`, `type_text`, `send_click`,
-`get_events`, `start_bindings`, `stop_bindings`, `get_settings`,
-`list_clients`, `get_profiles`, `switch_profile`, `create_profile`,
-`delete_profile`, `set_profile_apps`, `set_profile_options` and
+`set_fn_inversion`, `get_game_mode`, `set_game_mode`, `list_macros`, `run_macro`,
+`type_text`, `send_click`, `get_events`, `start_bindings`, `stop_bindings`,
+`get_settings`, `list_clients`, `get_profiles`, `switch_profile`,
+`create_profile`, `delete_profile`, `set_profile_apps`, `set_profile_options` and
 `list_windows`.
 
 What you control:
@@ -191,7 +202,7 @@ Settings live in `~/.config/logimagic/`: `macros.json`, `bindings.json`,
 `lighting.json`, `settings.json` and `profiles.json`.
 
 Smoke check: in **Settings → MCP & agents**, press **Test connection**. It
-reports 20 tools and the connected devices. From a terminal, the `status`
+reports 22 tools and the connected devices. From a terminal, the `status`
 tool lists the devices, and `run_macro` fails with "test input is off".
 
 ## License

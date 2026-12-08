@@ -21,13 +21,14 @@ import socketserver
 import threading
 import time
 
-from . import buttons, device_settings, hidpp, layouts, lighting, macros, profiles
+from . import buttons, device_settings, game_mode, hidpp, layouts, lighting, macros, profiles
 from .uinput import EV_REL, REL_HWHEEL, VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
 KEEPER_SW_ID = 0x0E
 DPI_SW_ID = 0x09
+GAME_MODE_SW_ID = 0x0D
 
 # What each G502 button does when nothing else is assigned. G1-G5 are the
 # mouse's own clicks (native HID, always on). G6-G11 are inert in host mode,
@@ -50,6 +51,8 @@ DEFAULT_SETTINGS = {
     "mcp": {"enabled": True},
     "g502": {"dpi_levels": [1200, 1600, 2000], "dpi_default": 0, "dpi_shift": 2500,  # as in G HUB here
              "assignments_on_start": True},
+    # G512 Game Mode: keys the keyboard disables while its Game Mode key is on.
+    "g512": {"game_mode_keys": list(game_mode.DEFAULT_KEYS), "game_mode_enabled": True},
 }
 ALLOW_INPUT_DEFAULT_S = 600
 MAX_HOLD_MS = 10_000
@@ -310,6 +313,7 @@ class Service:
                 self.start_bindings({}, "restore")
             except Exception as error:
                 self.log.add("error", where="start assignments", message=str(error))
+        self._restore_game_mode()
 
     # ----- state -------------------------------------------------------------
     def _macros(self):
@@ -730,6 +734,74 @@ class Service:
     def lighting_state(self, params, client):
         return self.lighting_state
 
+    # ----- G512 Game Mode (4522) ------------------------------------------------
+    # The keyboard keeps the disabled-key list; its own Game Mode key switches
+    # the list on and off, and the host can neither read the list nor read or
+    # set that switch. So LogiMagic saves the list and writes it whole.
+    # "enabled" is LogiMagic's own switch: off, the keyboard gets an empty list.
+    def _game_mode_device(self, params):
+        name = params.get("device", "g512")
+        if name == "g515":
+            raise NotImplementedError("G515 Game Mode (feature 4523) isn't decoded yet")
+        if name != "g512":
+            raise ValueError("Game Mode is for the G512")
+        return name
+
+    def _write_game_mode(self, name):
+        g512 = self.settings["g512"]
+        keys = g512["game_mode_keys"] if g512["game_mode_enabled"] else []
+        with self.light_locks[name], self._open(name, sw_id=GAME_MODE_SW_ID) as dev:
+            game_mode.apply(dev, keys)
+        self.log.add("settings", section=name, key="game_mode",
+                     value=f"{len(keys)} keys disabled" if g512["game_mode_enabled"] else "off")
+
+    def _restore_game_mode(self):
+        """The list is lost when the keyboard loses power, so write it at start."""
+        if not hidpp.find_hidpp_node(product=DEVICES["g512"][0]):
+            return
+        try:
+            self._write_game_mode("g512")
+        except Exception as error:
+            self.log.add("error", where="restore g512 game mode", message=str(error))
+
+    def get_game_mode(self, params, client):
+        name = self._game_mode_device(params)
+        g512 = self.settings["g512"]
+        result = {"device": name, "keys": sorted(g512["game_mode_keys"]),
+                  "default_keys": list(game_mode.DEFAULT_KEYS), "enabled": g512["game_mode_enabled"],
+                  "max_keys": None, "connected": False,
+                  "note": "The keyboard's Game Mode key turns the list on and off; "
+                          "the host can't read or set that switch."}
+        try:
+            with self.light_locks[name], self._open(name, sw_id=GAME_MODE_SW_ID) as dev:
+                result["max_keys"] = game_mode.capabilities(dev)
+            result["connected"] = True
+        except Exception:
+            pass
+        return result
+
+    def set_game_mode(self, params, client):
+        """{"device": "g512", "keys": [0xE3, 0x39], "enabled": true} or {"default": true}.
+        keys are HID keyboard usages (decimal or "0x.." strings); each part is optional."""
+        name = self._game_mode_device(params)
+        g512 = self.settings["g512"]
+        if params.get("default"):
+            g512["game_mode_keys"] = list(game_mode.DEFAULT_KEYS)
+        elif "keys" in params:
+            keys = sorted({int(k, 0) if isinstance(k, str) else int(k) for k in params["keys"]})
+            bad = [k for k in keys if not game_mode.valid_usage(k)]
+            if bad:
+                raise ValueError(f"not keyboard usages (0x04-0xE7): {bad}")
+            if len(keys) > 255:
+                raise ValueError("at most 255 keys")
+            g512["game_mode_keys"] = keys
+        if "enabled" in params:
+            g512["game_mode_enabled"] = bool(params["enabled"])
+        self._save_settings()
+        self._write_game_mode(name)
+        return self.get_game_mode({"device": name}, client)
+    # ----- end of G512 Game Mode -------------------------------------------------
+
     METHODS = {
         "status": status, "devices": devices, "allow_input": allow_input,
         "list_macros": list_macros, "run_macro": run_macro, "send_click": send_click,
@@ -745,6 +817,8 @@ class Service:
         "delete_profile": delete_profile, "rename_profile": rename_profile,
         "set_profile_apps": set_profile_apps, "set_profile_options": set_profile_options,
         "list_windows": list_windows,
+        # G512 Game Mode
+        "get_game_mode": get_game_mode, "set_game_mode": set_game_mode,
     }
 
     def call(self, method, params, client):

@@ -5,7 +5,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
 `ghub-re-notes`. Status is also tracked per behaviour in `CLONE_SPEC.md`.
 
 1. [x] Mouse artwork: layered vector G502-class drawing, top and side views.
-2. [ ] G512 Game Mode (`4522`): choose keys to disable, on/off, saved and
+2. [x] G512 Game Mode (`4522`): choose keys to disable, on/off, saved and
        restored. Game Mode rail section with a keyboard you click. MCP tools.
 3. [ ] Lighting effects:
        - Breathing on `8070` devices (G502 zones, G512), checked on the device.

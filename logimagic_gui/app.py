@@ -73,6 +73,7 @@ class Backend(QObject):
     mcpTestChanged = Signal()
     profilesChanged = Signal()
     windowsChanged = Signal()
+    gameModeChanged = Signal()
     _done = Signal(str, "QVariant")
 
     def __init__(self):
@@ -103,6 +104,8 @@ class Backend(QObject):
         self._mcp_test = ""
         self._profiles = {"active": "Desktop", "profiles": [], "auto_switch": True, "persistent": ""}
         self._windows = []
+        self._game = {}
+        self._game_seq = 0
         threading.Thread(target=self._frame_writer, daemon=True).start()
         self.client = self._connect()
         self.refresh_status()
@@ -307,6 +310,10 @@ class Backend(QObject):
         self.infoChanged.emit()
         self._async("info", "device_info", {"device": device})
         self._load_assignments()
+        self._game = {}
+        self.gameModeChanged.emit()
+        if device == "g512":
+            self._async(f"gamemode:{self._game_seq}", "get_game_mode", {"device": device})
 
         def work():
             try:
@@ -514,6 +521,11 @@ class Backend(QObject):
         elif tag == "windows":
             self._windows = result
             self.windowsChanged.emit()
+        elif tag.startswith("gamemode"):
+            # Keep only the answer to the newest change, so quick clicks can't go back in time.
+            if tag == f"gamemode:{self._game_seq}":
+                self._game = result
+                self.gameModeChanged.emit()
 
     def _load_assignments(self):
         self._async("assign", "get_assignments")
@@ -551,6 +563,42 @@ class Backend(QObject):
     @Slot(bool)
     def setOnboardMode(self, enabled):
         self._async("refresh", "set_onboard_mode", {"enabled": enabled})
+
+    # ----- G512 Game Mode ---------------------------------------------------------
+    @Property("QVariantMap", notify=gameModeChanged)
+    def gameMode(self):
+        return self._game
+
+    @Property("QVariantMap", notify=gameModeChanged)
+    def gameModeMarks(self):
+        """usage → "user" (disabled by you) or "default" (disabled by default)."""
+        defaults = set(self._game.get("default_keys", []))
+        return {str(k): "default" if k in defaults else "user" for k in self._game.get("keys", [])}
+
+    def _set_game_mode(self, params):
+        self._game_seq += 1
+        self.gameModeChanged.emit()
+        self._async(f"gamemode:{self._game_seq}", "set_game_mode", {"device": "g512", **params})
+
+    @Slot(int, bool)
+    def setGameKey(self, usage, disabled):
+        keys = set(self._game.get("keys", []))
+        if (usage in keys) == disabled:
+            return
+        keys = sorted(keys | {usage} if disabled else keys - {usage})
+        self._game = {**self._game, "keys": keys}
+        self._set_game_mode({"keys": keys})
+
+    @Slot(bool)
+    def setGameModeEnabled(self, enabled):
+        self._game = {**self._game, "enabled": enabled}
+        self._set_game_mode({"enabled": enabled})
+
+    @Slot()
+    def restoreGameModeDefaults(self):
+        self._game = {**self._game, "keys": list(self._game.get("default_keys", [])), "enabled": True}
+        self._set_game_mode({"default": True, "enabled": True})
+    # ----- end of G512 Game Mode ------------------------------------------------------
 
     @Property("QVariantMap", notify=settingsChanged)
     def settings(self):

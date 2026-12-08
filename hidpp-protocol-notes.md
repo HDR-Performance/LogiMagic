@@ -236,9 +236,28 @@ HID++ events, and send the assigned action through uinput.
 
 ### Game Mode (`4522`)
 
-- Function 3 clears the disabled-key list.
-- Function 1 `[usage...]` disables those keys while Game Mode is on.
-  Example: `39` is Caps Lock.
+Feature version 0. The keyboard's Game Mode key turns Game Mode on and off;
+while it is on, the keys in a disabled-key list do nothing. Keys are HID
+keyboard usages, as in `8080`.
+
+| Function | Request | Answer (G512, probed December 8, 2026) |
+| --- | --- | --- |
+| 0 | none | `ff`: the most keys the list holds (255). The same before and after changes. |
+| 1 | `[usage...]` | empty. Disables those keys. `39` is Caps Lock, `e3`/`e7` the Windows keys. |
+| 2 | `[usage...]` | empty. Enables those keys again. With no parameters it also answers empty. |
+| 3 | none | empty. Clears the list. |
+| 4 and up | | error `07` (invalid function) |
+
+- Nothing reads the list back, and function 0 doesn't change with it.
+- No function reads or sets the on/off state, and no notification arrived
+  while the list changed. Whether the Game Mode key sends one is not checked:
+  it needs a person to press it.
+- A long report carries up to 16 usages; LogiMagic sends longer lists in
+  several function 1 requests (checked with 20 usages).
+- G HUB's default list is both Windows keys.
+
+LogiMagic keeps the list in `settings.json` and writes it whole (function 3,
+then function 1) when it changes and when the service starts.
 
 ## Captures to take next
 

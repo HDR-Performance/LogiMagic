@@ -7,6 +7,8 @@ Item {
     property var keys: []          // [{label, usage, x, y, w, h}] in key units
     property var colors: ({})      // usage (string) → "rrggbb"
     property var selected: ({})    // usage (string) → true
+    property var marked: ({})      // usage (string) → "user" | "default" | "locked" (Game Mode)
+    property var markColors: ({ user: "#f54155", default: "#f5a524", locked: "#6b6f78" })
     property bool interactive: true
     signal keyTouched(int usage, bool first)
 
@@ -40,14 +42,16 @@ Item {
                 required property var modelData
                 readonly property string hex: board.colors[String(modelData.usage)] || "000000"
                 readonly property bool isSelected: board.selected[String(modelData.usage)] === true
+                readonly property string mark: board.marked[String(modelData.usage)] || ""
+                readonly property color markColor: board.markColors[mark] || "transparent"
                 x: 12 + modelData.x * board.unit + 2
                 y: 12 + modelData.y * board.unit + 2
                 width: modelData.w * board.unit - 4
                 height: modelData.h * board.unit - 4
                 radius: 5
                 color: "#1d1f25"
-                border.width: isSelected ? 2 : 1
-                border.color: isSelected ? board.theme.accent : "#2c2f37"
+                border.width: isSelected || mark !== "" ? 2 : 1
+                border.color: mark !== "" ? markColor : (isSelected ? board.theme.accent : "#2c2f37")
 
                 // Glow from the key's colour, like light through the switch.
                 Rectangle {
@@ -60,9 +64,26 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: modelData.label
-                    color: parent.hex === "000000" ? "#555a64" : "#" + parent.hex
+                    opacity: parent.mark !== "" ? 0.55 : 1
+                    color: parent.mark !== "" ? parent.markColor
+                         : parent.hex === "000000" ? "#555a64" : "#" + parent.hex
                     font.pixelSize: Math.max(8, board.unit * (modelData.label.length > 3 ? 0.22 : 0.3))
                     font.weight: Font.DemiBold
+                }
+                // A marked (disabled) key is struck through corner to corner.
+                Item {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    clip: true
+                    visible: parent.mark !== ""
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.sqrt(parent.width * parent.width + parent.height * parent.height)
+                        height: 2
+                        radius: 1
+                        rotation: -Math.atan2(parent.height, parent.width) * 180 / Math.PI
+                        color: parent.parent.markColor
+                    }
                 }
             }
         }
