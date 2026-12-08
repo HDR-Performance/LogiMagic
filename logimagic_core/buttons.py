@@ -5,7 +5,6 @@ are a big-endian mask of the buttons held down: bit n is button G(n+1), so
 0x0080 is G8. An all-zero mask means every button is up.
 """
 import fcntl
-import os
 
 from . import hidpp
 
@@ -25,8 +24,10 @@ class ButtonSpy:
         self.mask = 0
 
     def __enter__(self):
-        runtime = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
-        self.lock = open(os.path.join(runtime, "logimagic-g502.lock"), "w")
+        # Lock the mouse's device node itself, so every LogiMagic process sees
+        # the lock whatever its XDG_RUNTIME_DIR. A second spy would switch the
+        # first one off when it exits (8110 function 2).
+        self.lock = open(self.dev.path, "rb", buffering=0)
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

@@ -24,6 +24,7 @@ Worked in order. Items 2-6 run in parallel on separate branches
 7. [x] Profiles: Desktop default plus per-application profiles holding
        lighting, assignments and DPI; switch automatically on the focused
        Hyprland window; profile selector in the top bar; MCP tools.
+7b. [x] Lock the G502 button spy on the mouse device node across runtimes.
 8. [x] Merge features 2–6, check every screen offscreen, update README and
        CLONE_SPEC, and push the integration branch.
 
