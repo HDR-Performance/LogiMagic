@@ -435,7 +435,7 @@ class Backend(QObject):
         """The saved effect and its settings, so the panel opens on what is running."""
         state = self._light.get("state", {})
         if state.get("mode") == "animation":
-            return {**(state.get("animation") or {}), "software": True}
+            return {**(state.get("animation") or {}), "software": True, "tab": state.get("lighting_tab", "")}
         if state.get("mode") == "freestyle":
             return {"effect": "freestyle"}
         zones = state.get("zones", {})
@@ -540,7 +540,7 @@ class Backend(QObject):
     def applyEffect(self, zone, effect, color, period, brightness):
         device = self._light["device"]
         if device == "g515" and effect == "cycle":
-            self.applyAnimation(effect, color, "", period, brightness, "")
+            self._apply_animation(effect, color, "", period, brightness, "", "presets")
             return
         params = {"device": device, "zone": zone}
         if effect == "off":
@@ -606,6 +606,9 @@ class Backend(QObject):
     @Slot(str, str, str, int, int, str)
     def applyAnimation(self, effect, color, background, period, brightness, direction):
         """Start a software animation on the open keyboard (see animations.py)."""
+        self._apply_animation(effect, color, background, period, brightness, direction, "animations")
+
+    def _apply_animation(self, effect, color, background, period, brightness, direction, tab):
         params = {
             "device": self._light["device"],
             "effect": effect,
@@ -614,6 +617,7 @@ class Backend(QObject):
             "period": period,
             "brightness": brightness,
             "direction": direction,
+            "lighting_tab": tab,
         }
         params = {k: v for k, v in params.items() if v not in ("", 0)}
         try:
@@ -622,7 +626,7 @@ class Backend(QObject):
             self._light_status = str(error)
             self.lightingChanged.emit()
             return
-        self._light["state"] = {"mode": "animation", "animation": spec}
+        self._light["state"] = {"mode": "animation", "animation": spec, "lighting_tab": tab}
         self.lightingChanged.emit()
 
         def work():

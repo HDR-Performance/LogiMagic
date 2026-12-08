@@ -51,6 +51,7 @@ files = [
     "src/logimagic_core/ipc.py",
     "src/logimagic_core/inventory.py",
     "src/logimagic_core/protocol/framing.py",
+    "src/logimagic_core/protocol/rgb_frames.py",
     "src/logimagic_core/hal/keyboard_activity.py",
 ]
 follow_imports = "skip"

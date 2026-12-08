@@ -211,7 +211,7 @@ class Sink8080:
             if self.need_select:
                 self.light.off("all")
                 self.need_select = False
-            self.light.write_frame(frame)
+            self.light.write_animation_frame_8080(frame)
 
     def reset(self, select=True):
         self.need_select = True

@@ -130,6 +130,28 @@ class G515KeeperTest(unittest.TestCase):
         self.assertFalse(animator.paused)
         sink.reset.assert_called_once_with(True)
 
+    def test_g512_updates_existing_animation_and_refreshes_idle_window(self):
+        keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
+        original = animations.Animation(animations.normalize({"effect": "breathing"}), keys, extra=[250])
+        activity = Mock()
+        animator = animations.Animator(original, Mock(), fps=10, activity=activity)
+        self.svc.animators["g512"] = animator
+        with patch.object(self.svc, "_open_light") as reopen:
+            self.svc.set_effect({"device": "g512", "effect": "wave", "direction": "up"}, "gui")
+        self.assertIs(self.svc.animators["g512"], animator)
+        self.assertEqual(animator.animation.extra, [250])
+        self.assertEqual(animator.animation.spec["direction"], "up")
+        self.assertEqual(self.svc.lighting_state["g512"]["lighting_tab"], "animations")
+        activity.mark_active.assert_called_once_with()
+        reopen.assert_not_called()
+
+    def test_g515_cycle_records_the_tab_it_was_started_from(self):
+        with patch.object(self.svc, "_start_animation"):
+            self.svc.set_color({"device": "g515", "color": "cycle"}, "gui")
+            self.assertEqual(self.svc.lighting_state["g515"]["lighting_tab"], "presets")
+            self.svc.set_effect({"device": "g515", "effect": "cycle"}, "gui")
+            self.assertEqual(self.svc.lighting_state["g515"]["lighting_tab"], "animations")
+
     def test_starlight_speed_change_preserves_active_stars(self):
         keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
         original = animations.Animation(animations.normalize({"effect": "starlight", "period": 1000}), keys)

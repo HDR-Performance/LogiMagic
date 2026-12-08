@@ -8,8 +8,10 @@ Supported features:
 """
 
 import time
+from collections import Counter
 
 from ..hal.hidpp import HidppBusy
+from .rgb_frames import animation_packets
 
 COLOR_LED_EFFECTS = 0x8070
 RGB_EFFECTS = 0x8071
@@ -346,6 +348,20 @@ class Lighting:
 
     def write_frame(self, frame, page=1):
         """Write {key: RGB} with 64-byte reports (14 keys each), then commit."""
+        self._stage_frame_8080(frame, page)
+        self.dev.request(self.key_feature, 5)
+
+    def write_animation_frame_8080(self, frame, page=1):
+        """Stage a complete animation frame using a fill where it saves reports."""
+        if not frame:
+            return
+        background, count = Counter(frame.values()).most_common(1)[0]
+        if (len(frame) - count + 13) // 14 + 1 < (len(frame) + 13) // 14:
+            self.dev.request(self.key_feature, 4, page.to_bytes(2, "big") + background)
+            frame = {key: color for key, color in frame.items() if color != background}
+        self.write_frame(frame, page)
+
+    def _stage_frame_8080(self, frame, page):
         entries = list(frame.items())
         for start in range(0, len(entries), 14):
             chunk = entries[start : start + 14]
@@ -354,7 +370,6 @@ class Lighting:
             if len(chunk) <= 3:
                 payload = payload.ljust(17, b"\x00")  # force the 64-byte report like G HUB
             self.dev.request(self.key_feature, 3, payload)
-        self.dev.request(self.key_feature, 5)
 
     def repaint_8081(self, colors, idle=False):
         """Re-send a frame after the keyboard's idle or wake event, as G HUB does:
@@ -368,13 +383,22 @@ class Lighting:
     def send_ranges_8081(self, colors):
         """One animation frame on an 8081 keyboard: ranges and commit only. The
         caller takes control and selects per-key mode once, before the first frame."""
-        self._send_ranges(colors, None, retry_busy=True)
+        self._send_animation_packets(colors)
+        self._commit_frame_8081(retry_busy=True)
+
+    def _send_animation_packets(self, colors):
+        zones = {g515_key_id(usage): rgb for usage, rgb in colors.items()}
+        for function, payload in animation_packets(zones):
+            self.dev.request(self.key_v2_feature, function, payload)
 
     def _keys_8081(self, colors, base, idle=False):
         # Zone ff, effect index 1 (effect 0x13) hands the keys to software, as G HUB does.
         self.take_control(idle)
         self.dev.request(self.rgb_feature, 1, b"\xff\x01" + bytes(10) + b"\x00\x00\x01")
-        self._send_ranges(colors, base, retry_busy=not idle)
+        if base is None and not idle:
+            self.send_ranges_8081(colors)
+        else:
+            self._send_ranges(colors, base, retry_busy=not idle)
 
     def _send_ranges(self, colors, base, retry_busy=False):
         ranges = []
@@ -389,6 +413,9 @@ class Lighting:
         for start in range(0, len(ranges), 3):
             payload = b"".join(bytes([a, b]) + rgb for a, b, rgb in ranges[start : start + 3])
             self.dev.request(self.key_v2_feature, 5, payload)
+        self._commit_frame_8081(retry_busy)
+
+    def _commit_frame_8081(self, retry_busy):
         if retry_busy:
             for delay in (0.025, 0.05, 0.1, 0.2):
                 try:

@@ -35,7 +35,8 @@ Column {
             ctx.lightTab = 1
             return
         }
-        if (saved.software && (ctx.device === "g512" || saved.effect === "wave" || saved.effect === "starlight")) {
+        if (saved.software && (saved.tab === "animations" || (!saved.tab
+                && (ctx.device === "g512" || saved.effect === "wave" || saved.effect === "starlight")))) {
             animation = saved.effect
             animationPeriod.value = saved.period
             animationBrightness.value = saved.brightness
@@ -43,6 +44,7 @@ Column {
             if (saved.background) starBackground = "#" + saved.background
             ctx.lightTab = 2
         } else {
+            if (saved.tab === "presets") ctx.lightTab = 0
             ctx.effect = saved.effect || "fixed"
             periodSlider.value = saved.period || (ctx.effect === "cycle" ? 8000 : 4000)
             brightSlider.value = saved.brightness || 100

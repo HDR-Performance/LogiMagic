@@ -1,6 +1,7 @@
 """Monitor the supported keyboard through Linux evdev."""
 
 import os
+import time
 from pathlib import Path
 
 
@@ -41,6 +42,10 @@ class KeyboardActivity:
                 os.close(fd)
                 self.inputs.remove(fd)
         return not self.inputs or now - self.last_activity < self.timeout
+
+    def mark_active(self) -> None:
+        """Give an explicit playback request its own inactivity window."""
+        self.last_activity = time.monotonic()
 
     def close(self) -> None:
         """Release the monitored input nodes."""

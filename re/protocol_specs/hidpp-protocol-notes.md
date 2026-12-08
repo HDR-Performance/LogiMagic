@@ -116,6 +116,11 @@ G11.
 
 - Function 5 sets ranges: up to three `[first_key][last_key][R][G][B]` per
   message. Unused ranges are zero.
+- Function 2 stages five consecutive zones in one 16-byte payload
+  `[first_key][RGB0][RGB1][RGB2][RGB3][RGB4]`. Color order follows ascending
+  zone ID. This layout was checked on the G515 receiver with leftward
+  Color Wave. Use function 5 for shorter runs and shared colors. See the
+  [8081 wire-format reference](https://openlogi.org/hidpp/features/x8081-per-key-lighting).
 - Function 7 commits the frame.
 - Key ID = USB HID keyboard usage − 3. `0x01` is A (usage `0x04`) and `0x26`
   is Escape (usage `0x29`).
@@ -304,6 +309,11 @@ preset parameter bytes.
   - On page `0001`, `key` is the **HID usage itself**, so Esc is `0x29`.
     This differs from the G515's usage − 3 numbering.
   - Example: `00 01 00 01 29 00 ff ff` sets Esc to cyan.
+- The Windows agent's SetAllKeysToColor implementation writes function 4
+  with a five-byte payload `[page u16 BE][R G B]`. The payload construction
+  is at `0x141fb2f18` through `0x141fb2fa4` in build `2026.8.1032159`.
+  Live G512 testing confirmed uniform fills and a fill followed by sparse
+  function 3 overrides, with the result shown after a function 5 commit.
 - Function 5 commits the frame. A commit replaces the whole frame, so keys
   that weren't written turn black; LogiMagic writes the full frame each time.
   Key `0x88` reads back a colour but ignores writes.

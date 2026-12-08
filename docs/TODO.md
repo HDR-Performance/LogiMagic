@@ -76,8 +76,16 @@ Worked in order. Items 2-6 run in parallel on separate branches
       Start now resumes the renderer. An OBSBOT retest confirmed physical
       animation for Breathing at 46400 ms, Cycle at 7000 ms and 58%,
       leftward Wave at 2300 ms and 65%, and Starlight at 3000 ms and 74%
-      with custom star and background colors. Wave updated only three
-      distinct frames in a 5.4-second sample. Its frame cadence remains open.
+      with custom star and background colors. Wave initially updated only
+      three distinct frames in a 5.4-second sample from the in-process GUI
+      harness. The G515 transport now groups five consecutive colors when
+      that saves packets. The G512 transport stages a common fill before
+      sparse overrides when possible, and explicit Start updates its
+      existing worker and refreshes its activity window.
+      In a separate-daemon GUI camera test, both keyboards ran all four
+      effects at those settings. The G515 completed 54 distinct Wave
+      frames in 6.2 seconds. The G512 completed 62 Wave commits in the
+      same window. No transport errors were logged.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 

@@ -5,6 +5,14 @@ Notable changes to LogiMagic are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- G512 and G515 animation changes keep the running renderer, and explicit
+  Start resumes paused playback. The lighting panel remembers the tab used
+  to start the animation.
+- Reduce per-key lighting reports during software animations on both
+  keyboards.
+
 ### Added
 
 - Python wheel and source distribution, Linux CI, release verification

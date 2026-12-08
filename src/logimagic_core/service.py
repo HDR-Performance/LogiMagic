@@ -920,6 +920,7 @@ class Service:
                         "color": params.get("rgb"),
                         "period": params.get("period"),
                         "brightness": params.get("brightness"),
+                        "lighting_tab": "presets",
                     },
                     client,
                 )
@@ -1051,15 +1052,22 @@ class Service:
                 raise ValueError("software effects run on the per-key keyboards (g512, g515)")
             spec = animations.normalize(params)
             animator = self.animators.get(name)
-            if name == "g515" and animator:
-                animator.update(animations.Animation(spec, layouts.layout(name)))
-                if client != "restore" and animator.paused:
-                    animator.resume(select=True)
+            if animator:
+                animator.update(animations.Animation(spec, layouts.layout(name), animator.animation.extra))
+                if client != "restore":
+                    if animator.activity:
+                        animator.activity.mark_active()
+                    if animator.paused:
+                        animator.resume(select=True)
             else:
-                self._stop_animation(name)
                 self._start_animation(name, spec)
             if client != "restore":
-                self.lighting_state[name] = {"mode": "animation", "animation": spec}
+                tab = (
+                    "presets"
+                    if name == "g515" and spec["effect"] == "cycle" and params.get("lighting_tab") == "presets"
+                    else "animations"
+                )
+                self.lighting_state[name] = {"mode": "animation", "animation": spec, "lighting_tab": tab}
                 self._save_lighting()
             self.log.add("lighting", device=name, color=f"animation {spec['effect']}", zone="keys", source=client)
             return {"ok": True, **spec}
