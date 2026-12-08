@@ -205,6 +205,20 @@ class Lighting:
         for z, _name, effects in self._select(zone):
             self._set_effect(z, effects, EFFECT_BREATHING, params)
 
+    def g515_breathe(self, color, period_ms=4000, brightness=100, zone="all"):
+        """Select the G515's native 8071 Breathing preset."""
+        if not self.rgb_feature or not self.key_v2_feature:
+            raise LightingError("G515 Breathing requires 8071 and 8081")
+        if not 500 <= period_ms <= 65535 or not 1 <= brightness <= 100:
+            raise LightingError("period must be 500–65535 ms and brightness 1–100")
+        for index, _name, effects in self._select(zone):
+            if EFFECT_BREATHING not in effects:
+                raise LightingError("Breathing is unavailable in the selected zone")
+            payload = (bytes([index, effects[EFFECT_BREATHING]]) + bytes(color)
+                       + period_ms.to_bytes(2, "big") + bytes([0, brightness, 0, 0, 0, 1]))
+            self.take_control()
+            self.dev.request(self.rgb_feature, 1, payload)
+
     def zone_color(self, zone):
         """The colour an 8070 zone shows right now (function 12), even mid-effect."""
         if not self.zone_feature:

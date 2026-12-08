@@ -45,6 +45,11 @@ Worked in order. Items 2-6 run in parallel on separate branches
       access is available, start from defaults, change one setting at a time,
       and compare the visible LEDs with service events. Check whether returning
       to the default restores motion, and test idle/wake separately.
+      G HUB exposes a report-rate power readout but no rate selector on the
+      tested LIGHTSPEED connection. Identify which rate control was changed
+      before attempting that reproduction.
+      The Breathing preset now uses the captured hardware command. Software
+      playback keeps its phase when the period changes. Verify both visually.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 

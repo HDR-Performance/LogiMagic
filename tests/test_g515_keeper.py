@@ -4,7 +4,7 @@ import unittest
 from contextlib import nullcontext
 from unittest.mock import Mock, call, patch
 
-from logimagic_core import hidpp, lighting, service
+from logimagic_core import animations, hidpp, lighting, service
 
 
 class G515KeeperTest(unittest.TestCase):
@@ -50,6 +50,58 @@ class G515KeeperTest(unittest.TestCase):
         self.svc.animators["g515"] = animator
         self.svc._reapply_8081("g515", False, "wake")
         animator.resume.assert_called_once_with(select=True)
+
+    def test_native_breathing_reselects_the_preset_after_wake(self):
+        light = Mock()
+        self.svc._open_light = Mock(return_value=nullcontext(Mock()))
+        with patch.object(service.lighting, "Lighting", return_value=light):
+            self.svc.set_color({"device": "g515", "zone": "primary", "color": "breathing",
+                                "rgb": "00ffff", "period": 13100}, "test")
+            self.svc._reapply_8081("g515", True, "idle")
+            self.svc._reapply_8081("g515", False, "wake")
+
+        preset = call(bytes.fromhex("00ffff"), 13100, 100, "primary")
+        self.assertEqual(light.g515_breathe.call_args_list, [preset, preset])
+        light.repaint_8081.assert_not_called()
+        light._keys_8081.assert_not_called()
+
+    def test_native_breathing_reports_match_ghub(self):
+        device = Mock()
+        device.feature_index.side_effect = {lighting.COLOR_LED_EFFECTS: None,
+                                            lighting.RGB_EFFECTS: 9,
+                                            lighting.PER_KEY_LIGHTING: None,
+                                            lighting.PER_KEY_LIGHTING_V2: 10}.__getitem__
+        light = lighting.Lighting(device)
+        with patch.object(light, "zones", return_value=[(0, "primary", {lighting.EFFECT_BREATHING: 2})]):
+            for period in (5000, 13100):
+                light.g515_breathe(bytes.fromhex("00ffff"), period)
+        self.assertEqual(device.request.call_args_list, [
+            call(9, 5, bytes.fromhex("01 03 05")),
+            call(9, 1, bytes.fromhex("00 02 00 ff ff 13 88 00 64 00 00 00 01")),
+            call(9, 5, bytes.fromhex("01 03 05")),
+            call(9, 1, bytes.fromhex("00 02 00 ff ff 33 2c 00 64 00 00 00 01")),
+        ])
+
+    def test_speed_change_keeps_g515_transport_phase_and_pause_state(self):
+        keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
+        original = animations.Animation(animations.normalize({"effect": "breathing"}), keys)
+        sink = Mock()
+        with patch.object(animations.time, "monotonic", return_value=100.0):
+            animator = animations.Animator(original, sink, fps=12)
+        animator.pause()
+        self.svc.animators["g515"] = animator
+        with patch.object(animations.time, "monotonic", return_value=101.0), \
+                patch.object(self.svc, "_stop_animation") as stop, \
+                patch.object(self.svc, "_start_animation") as start:
+            result = self.svc.set_effect({"device": "g515", "effect": "breathing",
+                                          "period": 8000}, "restore")
+        self.assertEqual(result["period"], 8000)
+        self.assertIs(self.svc.animators["g515"], animator)
+        self.assertAlmostEqual((101.0 - animator.t0) / animator.animation.period, 0.25)
+        self.assertTrue(animator.paused)
+        self.assertEqual(sink.mock_calls, [])
+        stop.assert_not_called()
+        start.assert_not_called()
 
     def test_keeper_processes_queued_idle_before_wake(self):
         receiver = Mock()

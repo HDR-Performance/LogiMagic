@@ -514,8 +514,7 @@ class Backend(QObject):
     @Slot(str, str, str, int, int)
     def applyEffect(self, zone, effect, color, period, brightness):
         device = self._light["device"]
-        if self._light["per_key"] and not self._light.get("zone_effects") and effect in ("cycle", "breathing"):
-            # No hardware zone effect to show (G515): run it as a software animation.
+        if device == "g515" and effect == "cycle":
             self.applyAnimation(effect, color, "", period, brightness, "")
             return
         params = {"device": device, "zone": zone}

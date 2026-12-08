@@ -269,6 +269,7 @@ class Animator:
         self.on_error = on_error
         self.activity = activity
         self.last_frame = animation.frame(0.0)
+        self._animation_lock = threading.Lock()
         self._stop = threading.Event()
         self._running = threading.Event()      # cleared while paused
         self._running.set()
@@ -299,6 +300,17 @@ class Animator:
         self.sink.reset(select)
         self._running.set()
 
+    def update(self, animation):
+        """Change the running effect without reopening its lighting transport."""
+        with self._animation_lock:
+            now = time.monotonic()
+            if animation.spec["effect"] == self.animation.spec["effect"]:
+                phase = ((now - self.t0) / self.animation.period) % 1
+                self.t0 = now - phase * animation.period
+            else:
+                self.t0 = now
+            self.animation = animation
+
     @property
     def paused(self):
         return not self._running.is_set()
@@ -316,7 +328,8 @@ class Animator:
             self._idle.clear()
             try:
                 if self._running.is_set():
-                    frame = self.animation.frame(started - self.t0)
+                    with self._animation_lock:
+                        frame = self.animation.frame(max(0.0, started - self.t0))
                     self.sink.send(frame)
                     self.last_frame = frame
                     failures = 0

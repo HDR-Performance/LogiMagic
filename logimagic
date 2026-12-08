@@ -168,7 +168,7 @@ def set_color(args):
         try:
             client = service.Client()
         except OSError as error:
-            raise SystemExit("G515 animations need the LogiMagic service.") from error
+            raise SystemExit("G515 Cycle and Breathing presets need the LogiMagic service.") from error
         try:
             client.call("set_color", {"device": args.device, "zone": args.zone, "color": args.color,
                                       "rgb": args.rgb, "period": args.period, "brightness": args.brightness})

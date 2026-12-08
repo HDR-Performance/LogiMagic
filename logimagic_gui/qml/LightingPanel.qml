@@ -12,7 +12,7 @@ Column {
         const zones = backend.lightZones.filter(z => ctx.zone === "all" || z.name === ctx.zone)
         return zones.length ? zones[0].effects.filter(id => zones.every(z => z.effects.includes(id))) : []
     }
-    readonly property bool softwarePresets: backend.perKey && ctx.device === "g515"
+    readonly property bool softwareCycle: backend.perKey && ctx.device === "g515"
     property string animation: "breathing"
     property color starBackground: "#101040"
     property string direction: "right"
@@ -90,12 +90,12 @@ Column {
             Chip { label: "Fixed"; on: ctx.effect === "fixed"; onClicked: panel.selectPreset("fixed") }
             Chip {
                 label: "Cycle"; on: ctx.effect === "cycle"
-                visible: panel.softwarePresets || panel.effectsForZone.includes(3)
+                visible: panel.softwareCycle || panel.effectsForZone.includes(3)
                 onClicked: panel.selectPreset("cycle")
             }
             Chip {
                 label: "Breathing"; on: ctx.effect === "breathing"
-                visible: panel.softwarePresets || panel.effectsForZone.includes(10)
+                visible: panel.effectsForZone.includes(10)
                 onClicked: panel.selectPreset("breathing")
             }
             Chip { label: "Off"; on: ctx.effect === "off"; onClicked: panel.selectPreset("off") }

@@ -119,8 +119,10 @@ open.
   - **LIGHTSYNC:** Presets (Fixed, Cycle, Breathing, Off), Freestyle
     (paint or select per key), and Animations on the G512 and G515
     (Breathing, Color cycle, Color wave, Starlight). The G502 and G512
-    run the Cycle and Breathing presets in hardware. The G515 runs these
-    presets in the service. Animation frames pause on the G515's idle
+    run the Cycle and Breathing presets in hardware. The G515 uses its
+    native Breathing preset and runs Cycle in the service. Software
+    animation speed changes on the G515 keep the current playback phase.
+    Animation frames pause on the G515's idle
     event. On the G512, they pause after 60 seconds without input when
     the service has read access to the keyboard's Linux input event node.
     On G512, Presets also offers the hardware Color Wave and Ripple defaults.

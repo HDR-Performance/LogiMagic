@@ -52,7 +52,7 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | T1 | Per-key Freestyle | UI; CAP 8081 | PASS: writes ranges, including modifiers at 0x68–0x6F |
-| T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list | PARTIAL: Fixed and Off paint keys; Cycle and Breathing run in the service. Animations also offers Color wave and Starlight; offscreen and simulated-device checks passed |
+| T2 | Presets: Fixed, Off, Breathing and others | UI; 8071 effect list and G HUB capture | PARTIAL: Fixed and Off paint keys. Breathing uses the captured native G515 preset and Cycle runs in the service. Animations offers software effects including Color wave and Starlight. Visual idle/wake and speed-change checks on the keyboard remain open |
 | T2b | Lighting kept through idle, wake and reconnect | CAP 8071 event 1, receiver 0x41 | PARTIAL: idle seen live. Ordered idle/wake handling, per-key takeover and retry after a busy response verified with simulated hardware. Deep-idle wake still needs a live check |
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: captured F12 → A and F11 → macro samples. General row encoding and macro references still need validation |
 | T4 | Game Mode | UI; CAP 4523 | PARTIAL: add Caps Lock and F12 to the default bitmap and restore defaults. Request checked against capture. Full control-to-key mapping and live LogiMagic checks remain open |

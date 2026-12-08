@@ -239,7 +239,10 @@ class Service:
             return frame
         zones = state.get("zones", {})
         effect = zones.get("primary") if name == "g515" else None
-        color = (effect or zones.get("all") or {}).get("color", "")
+        effect = effect or zones.get("all") or {}
+        color = effect.get("color", "")
+        if color == "breathing" and name == "g515":
+            color = effect.get("rgb") or "ffffff"
         if color == "off":
             color = "000000"
         if len(color) != 6:
@@ -259,6 +262,15 @@ class Service:
                                          zone="keys", source="keeper")
                             return
                         animator.pause()
+
+                    state = self.lighting_state.get(name, {})
+                    zones = state.get("zones", {})
+                    zone = "primary" if "primary" in zones else "all"
+                    effect = zones.get(zone, {})
+                    if name == "g515" and state.get("mode") == "preset" and effect.get("color") == "breathing":
+                        if not idle:
+                            self.set_color({"device": name, "zone": zone, **effect}, "restore")
+                        return
 
                     frame = self.desired_frame(name)
                     if not frame:
@@ -798,11 +810,11 @@ class Service:
 
     def set_color(self, params, client):
         """Zone effect: color is RRGGBB (fixed), off, cycle, breathing (with rgb) or onboard.
-        On the G515, which shows no zone effects, cycle and breathing run as software animations."""
+        The G515 runs Cycle as a software animation."""
         with self.lighting_write_lock:
             name = params["device"]
             color, zone = params["color"], params.get("zone", "all")
-            if name == "g515" and color in ("cycle", "breathing"):
+            if name == "g515" and color == "cycle":
                 if zone not in ("all", "primary"):
                     raise lighting.LightingError("G515 animations apply to the whole keyboard")
                 return self.set_effect({"device": name, "effect": color, "color": params.get("rgb"),
@@ -816,8 +828,9 @@ class Service:
                 elif color == "cycle":
                     light.cycle(int(params.get("period", 8000)), int(params.get("brightness", 100)), zone)
                 elif color == "breathing":
-                    light.breathe(lighting.parse_color(params.get("rgb") or "ffffff"),
-                                  int(params.get("period", 4000)), int(params.get("brightness", 100)), zone)
+                    breathe = light.g515_breathe if name == "g515" else light.breathe
+                    breathe(lighting.parse_color(params.get("rgb") or "ffffff"),
+                            int(params.get("period", 4000)), int(params.get("brightness", 100)), zone)
                 elif color == "onboard":
                     light.release_control()
                 elif name == "g512" and color in lighting.G512_EFFECT_PRESETS:
@@ -920,8 +933,12 @@ class Service:
             if name not in layouts.LAYOUTS:
                 raise ValueError("software effects run on the per-key keyboards (g512, g515)")
             spec = animations.normalize(params)
-            self._stop_animation(name)
-            self._start_animation(name, spec)
+            animator = self.animators.get(name)
+            if name == "g515" and animator:
+                animator.update(animations.Animation(spec, layouts.layout(name)))
+            else:
+                self._stop_animation(name)
+                self._start_animation(name, spec)
             if client != "restore":
                 self.lighting_state[name] = {"mode": "animation", "animation": spec}
                 self._save_lighting()

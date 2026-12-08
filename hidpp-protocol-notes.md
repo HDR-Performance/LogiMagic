@@ -141,6 +141,12 @@ Examples:
 - Function 1 sets an effect: `[zone][index][params × 10][00 00 01]`.
   Example: `00 01 R G B 02 …` sets Fixed. Before painting keys, G HUB
   selects zone `ff` index 1 with zero params.
+- G HUB sends the G515 Breathing preset to zone 0, index 2 (effect
+  `0a`). Its function 1 payload is
+  `[00 02][R G B][period u16 BE][00][brightness %][00 00 00 01]`
+  before zero padding. Cyan at 100% used
+  `00 02 00 ff ff 13 88 00 64 00 00 00 01` at 5000 ms and
+  `00 02 00 ff ff 33 2c 00 64 00 00 00 01` at 13100 ms.
 - Function 7 `[01 00 00 00 3c 01 2c]` sets the inactivity timers: dim after
   60 s, off after 300 s. This matches the device settings page.
 - Function 7 with seven zero bytes reads the current timers. One G515

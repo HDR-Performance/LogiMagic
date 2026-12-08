@@ -374,8 +374,9 @@ encrypted shard. Its firmware depot `g515_ls_tkl_keyboard_dfu`
    - onboard profile read and write (`0x8100`)
    - RGB effect encoding (`0x8070` and `0x8071`)
    - DPI and report rate
-2. Run `analyze_javascript_application` on `app.min.js` with a larger
-   `max_heap_mb` or `source_paths`. The default 1 GiB heap was exhausted.
+2. Continue mapping the active animation playback path in the native agent.
+   The full renderer exceeded the REA analysis budget; smaller byte-mapped
+   renderer excerpts analyzed successfully.
 3. Inspect `user-local/settings.db` for the stored profile schema.
 4. Runtime capture in the VM: snapshot first, then pass the G515 and G502
    through via USB, capture the named-pipe traffic and the HID++ reports, and
@@ -387,3 +388,11 @@ encrypted shard. Its firmware depot `g515_ls_tkl_keyboard_dfu`
 available: Ghidra (`GHIDRA_INSTALL_DIR` unset), IDA, Hopper and Kuna are all
 unconfigured. The REA User Guide requires Ghidra 12.2 or later with a 64-bit
 JDK, followed by `rea doctor --provider ghidra --json` and an MCP restart.
+
+The REA-Prompts feature-tracing workflow identified two renderer paths.
+Releasing the preset Rate slider commits `periodInMs`. Releasing the
+keyframe Speed slider saves a unitless value in the active profile's
+animation metadata. The editor preview has a separate stop and restart
+path. The renderer evidence leaves active playback phase behavior open.
+Windows USB capture confirmed the native G515 Breathing period field.
+See [the HID++ notes](hidpp-protocol-notes.md#per-key-lighting-8081).
