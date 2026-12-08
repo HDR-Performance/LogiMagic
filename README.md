@@ -105,11 +105,13 @@ open.
   - **Sensitivity** (G502): up to 5 DPI levels, a default level, and DPI
     shift in amber. The slider is linear to 4000 DPI and compressed above,
     like G HUB's. Also the report rate.
-  - **Assignments** (G502): click a button or its callout on the mouse
-    (View 1 top, View 2 side), then pick a macro or a System action (clicks,
-    back and forward, horizontal scroll, DPI up, down, cycle, shift or
-    default). **Use default** undoes it. Keyboard assignments aren't decoded
-    yet.
+  - **Assignments** (G502): select a button or callout in View 1 or View 2.
+    Choose a shortcut in Commands, a key or chord in Keys, a saved macro in
+    Macros, or a mouse, DPI, media, audio, or desktop action in System.
+    Assign **G-Shift** in System on the **Default** layer, switch the editor
+    to **G-Shift**, then choose the assignments used while that button is held.
+    G1–G5 continue sending their native clicks. Additional assignments on
+    those buttons run alongside the click, and G1–G2 accept System assignments.
   - **LIGHTSYNC:** Presets (Fixed, Cycle, Breathing, Off), Freestyle
     (paint or select per key), and Animations on the G512 and G515
     (Breathing, Color cycle, Color wave, Starlight). The G502 and G512

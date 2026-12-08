@@ -80,6 +80,34 @@ class Profiles:
     def _bindings_file(self):
         return os.path.join(os.path.dirname(self.path), "bindings.json")
 
+    def rewrite_bindings(self, rewrite):
+        """Update the live bindings and every saved snapshot under the profile lock."""
+        with self.lock:
+            path = self._bindings_file()
+            try:
+                with open(path) as f:
+                    bindings = json.load(f)
+            except FileNotFoundError:
+                bindings = {}
+            active_changes = rewrite(bindings)
+            if active_changes:
+                self._write_bindings(bindings)
+
+            changed = False
+            for profile in self.data["profiles"].values():
+                snapshot = profile.get("snapshot", {})
+                if rewrite(snapshot.get("bindings", {})):
+                    changed = True
+            if changed:
+                self._save()
+            return sorted(active_changes)
+
+    def _write_bindings(self, bindings):
+        path = self._bindings_file()
+        with open(path + ".tmp", "w") as f:
+            json.dump(bindings, f, indent=1)
+        os.replace(path + ".tmp", path)
+
     def capture(self):
         """The live state that belongs to a profile."""
         svc = self.service
@@ -108,9 +136,7 @@ class Profiles:
             svc.lighting_state.update(lighting)
             svc._save_lighting()
         if "bindings" in snapshot:
-            with open(self._bindings_file() + ".tmp", "w") as f:
-                json.dump(snapshot["bindings"], f, indent=1)
-            os.replace(self._bindings_file() + ".tmp", self._bindings_file())
+            self._write_bindings(snapshot["bindings"])
         for section, values in snapshot.get("settings", {}).items():
             svc.settings.setdefault(section, {}).update(values)
         svc._save_settings()
@@ -148,8 +174,7 @@ class Profiles:
                 target["snapshot"] = copy.deepcopy(self.data["profiles"][current]["snapshot"])
             self.data["active"] = name
             self._save()
-            snapshot = copy.deepcopy(target["snapshot"])
-        self.apply(snapshot)
+            self.apply(target["snapshot"])
         self.service.log.add("profile", name=name, previous=current, reason=reason)
         return self.summary()
 

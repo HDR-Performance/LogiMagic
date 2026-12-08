@@ -10,6 +10,7 @@ Item {
     property color primary: "#3a3c42"     // DPI lights
     property color logo: "#3a3c42"
     property string selected: ""
+    property color selectColor: "#1196ff"
     property var buttons: []              // hot spots, for the selection outline
     width: view === 1 ? 240 : 420
     height: view === 1 ? 420 : 220
@@ -261,7 +262,7 @@ Item {
             width: modelData.w + 8; height: modelData.h + 8
             radius: 6
             color: Qt.rgba(17 / 255, 150 / 255, 1, 0.12)
-            border.color: "#1196ff"; border.width: 2
+            border.color: art.selectColor; border.width: 2
         }
     }
 }
