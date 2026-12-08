@@ -30,6 +30,18 @@ Feature indexes are per device. Read them from feature 0x0001 at runtime.
 | `0C` | ONBOARD_PROFILES `8100` |
 | `0D` | MOUSE_BUTTON_SPY `8110` |
 
+### DPI indicator lighting (`1300`)
+
+The G502 HERO uses three LEDs to show five DPI levels, as diagrammed in
+the [Logitech setup guide](https://www.logitech.com/assets/65517/5/g502-hero.pdf#page=10).
+In the existing G HUB capture, function 0 reports two logical LED groups.
+Function 1 reports `00 02 03 00 03 07` for group 0 (DPI) and
+`01 03 03 00 03 00` for group 1 (profile). Both have three physical LEDs.
+After selecting host mode, G HUB sends function 5 to group 0 with mode
+`0002`. The captured parameters begin with `00 00` or `00 01`. This
+capture did not exercise DPI steps or the Always On setting, so it
+cannot establish which parameter controls the LED mask or duration.
+
 ### Report rate (`8060`)
 
 - Function 2 sets the rate: `[ms]`. `01` = 1000 Hz, `02` = 500 Hz.
@@ -239,6 +251,10 @@ keyboard to report that key to the software:
 
 A Linux implementation can take the same approach: divert the key, read the
 HID++ events, and send the assigned action through uinput.
+
+The existing G512 captures show successful F1 and F12 diversion requests,
+but contain no unsolicited `1BC0` event, including in 64-byte reports.
+The next capture needs a physical press and release of a diverted key.
 
 ### Game Mode (`4522`)
 

@@ -24,7 +24,7 @@ Evidence key:
 | # | Behaviour | Evidence | Status |
 | --- | --- | --- | --- |
 | M1 | Lighting zones Primary and Logo: Off, Fixed, Cycle, Breathing | DB `lightingSupport.zones`; CAP 8070 | PASS: software control of Off, Fixed, Cycle and Breathing; sampled live zone colors for Breathing through 8070 fn12 |
-| M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting` | TODO |
+| M2 | DPI lighting (LED shows the DPI level on change) | DB `dpiLighting`; CAP 1300 inventory | TODO: capture DPI steps and the Always On toggle to identify the LED mask and duration fields |
 | M3 | Sensitivity: up to 5 DPI levels, default level, DPI Shift value | UI; feature 2201 | PASS: 2201 read and set on the mouse; levels saved and restored; G7/G9/G6 step and shift |
 | M4 | Report rate 125/250/500/1000 Hz | CAP 8060 fn2 | PASS: list and current rate read; set from Sensitivity |
 | M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PASS: Assignments page with callouts (View 1 and 2); runs at service start |
@@ -69,7 +69,7 @@ Evidence key:
 | A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | PARTIAL: apply Fixed or Off to all connected devices from Presets; routing and failure reporting checked with simulated devices. Shared animation and phase sync remain open |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |
-| A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen after merging G512 Game Mode |
+| A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen with the integrated Game Mode, effects, macros, assignments and G515 settings |
 | A7 | MCP settings inside LogiMagic (LogiMagic-only) | — | PASS: access switch, commands to copy, connection test, client list, tool list |
 | A8 | Device firmware shown | UI settings; feature 0003 | PASS: all three devices |
 | A9 | Home grid/list toggle | UI | PASS: both layouts rendered offscreen at 1024 × 768; opening a device and returning with Esc checked |

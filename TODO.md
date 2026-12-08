@@ -24,9 +24,15 @@ Worked in order. Items 2-6 run in parallel on separate branches
 7. [x] Profiles: Desktop default plus per-application profiles holding
        lighting, assignments and DPI; switch automatically on the focused
        Hyprland window; profile selector in the top bar; MCP tools.
-8. [ ] Merge, test every screen offscreen, update README and CLONE_SPEC,
-       push. Game Mode and G515 settings merged and rendered offscreen. Items 3–5
-       are pending.
+8. [x] Merge features 2–6, check every screen offscreen, update README and
+       CLONE_SPEC, and push the integration branch.
+
+## Remaining parity
+
+- [ ] Capture the G502 DPI indicator requests and implement its device setting.
+- [ ] Confirm effect timing across devices and implement synchronized animation.
+- [ ] Exercise the G515 inactivity thresholds and G512 animation idle detection
+      on hardware.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
