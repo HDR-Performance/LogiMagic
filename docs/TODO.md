@@ -66,8 +66,10 @@ Worked in order. Items 2-6 run in parallel on separate branches
       during Off and native Breathing despite successful command replies.
       The normal keeper dimmed and restored blue on a physical wake. After
       the first successful idle repaint, an immediate repeat caused a busy
-      commit. The keeper now suppresses such repeats after success. Keep
-      the broader preset-during-idle and lights-off timing checks open.
+      commit. After suppressing repeats, a second camera run recorded one
+      idle repaint and one wake repaint with no busy replies. The LEDs
+      stayed dim into the configured lights-off window in the earlier
+      run. Keep preset changes during idle and lights-off timing open.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
