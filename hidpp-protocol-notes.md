@@ -1,0 +1,121 @@
+# HID++ protocol notes from G HUB captures
+
+Decoded from USB captures of G HUB 2026.8 talking to the G502 HERO and the
+G515 LS TKL. QEMU's `usb-host` `pcap=` option recorded the traffic while each
+device was passed through to the Windows VM on December 8, 2026. The captures
+and their timestamp markers are in `~/Work/targets/ghub/captures/` and are not
+committed. The decoder was a scratch script that pulls HID++ reports (IDs
+`0x10` and `0x11`) out of usbmon-format pcap.
+
+Message layout:
+
+```
+report_id  device_index  feature_index  (function << 4 | software_id)  params...
+```
+
+`device_index` is `0xff` for a directly connected device and the pairing slot
+(`0x01`) behind a receiver. G HUB uses software ID `0xA`. Before every request
+it sends a root ping (feature 0, function 1) carrying a random byte.
+
+Feature indexes are per device. Read them from feature 0x0001 at runtime.
+
+## G502 HERO (direct USB)
+
+| Index | Feature |
+| --- | --- |
+| `02` | COLOR_LED_EFFECTS `8070` |
+| `05` | LED_CONTROL `1300` |
+| `0A` | ADJUSTABLE_DPI `2201` |
+| `0B` | REPORT_RATE `8060` |
+| `0C` | ONBOARD_PROFILES `8100` |
+| `0D` | MOUSE_BUTTON_SPY `8110` |
+
+### Report rate (`8060`)
+
+- Function 2 sets the rate: `[ms]`. `01` = 1000 Hz, `02` = 500 Hz.
+- Function 0 returns a bitmask of supported rates (`8b`).
+
+### Zone effects (`8070` function 3)
+
+Payload: `[zone][effect][params × 8][persist]`.
+
+| Effect | Bytes after zone | Example |
+| --- | --- | --- |
+| Static `01` | `01 R G B 02 …` | `00 01 f8 2f 25 02` = Primary red |
+| Cycle `03` | `03 00 00 00 00 00 [period u16 BE] [brightness %]` | `1f 40 64` = 8000 ms, 100% |
+
+Zone `00` is Primary and `01` is Logo. With Cycle, the device sends an
+unsolicited `8070` event at the end of each loop. G HUB answers with
+function 13 `[zone] [u16 correction]`, which keeps several devices in step.
+
+### Host-mode takeover
+
+This is the sequence G HUB sends when it switches on-board memory mode off:
+
+1. `8100` function 1 `[02]`: host mode. `[01]` returns to on-board mode.
+2. `8110` function 1: start the button spy.
+3. `8110` function 4 `[01 02 03 04 05]`: set the spy mapping.
+   - Function 0 reports 11 buttons.
+   - Function 3 reads the current mapping.
+4. `1300` function 3 `[01]`: software LED control. `[00]` hands it back to
+   the device.
+5. Re-apply report rate, DPI and both zone effects.
+
+Switching to on-board mode reverses steps 1 to 4. G HUB then reads the
+profile directory and the active profile with `8100` function 5, about
+160 reads, and **does not write flash**. Writing happens only when a profile
+is assigned to a slot.
+
+**Open:** the `8110` event format when a button is pressed in host mode. It
+is not documented publicly. It needs a capture of physical presses of G4 to
+G11.
+
+## G515 LS TKL (LIGHTSPEED receiver, slot 1)
+
+| Index | Feature |
+| --- | --- |
+| `09` | RGB_EFFECTS `8071` |
+| `0A` | PER_KEY_LIGHTING_V2 `8081` |
+| `0F` | PROFILE_MANAGEMENT `8101` |
+| `10` | FULL_KEY_CUSTOMIZATION `1B05` |
+
+### Per-key lighting (`8081`)
+
+- Function 5 sets ranges: up to three `[first_key][last_key][R][G][B]` per
+  message. Unused ranges are zero.
+- Function 7 commits the frame.
+- Key ID = USB HID keyboard usage − 3. `0x01` is A (usage `0x04`) and `0x26`
+  is Escape (usage `0x29`).
+
+Examples:
+
+```
+0a 5a 26 26 00 ff ff ...   Escape → cyan
+0a 5a 01 2e b7 de 16 30 4f b7 de 16 68 6f b7 de 16   three ranges → b7de16
+0a 7a                      commit
+```
+
+`8071` function 1 `[ff 01 … 01]` took software control of the RGB before G HUB
+painted.
+
+### Key customization (`1B05`, stored through `8101`)
+
+Remaps are stored as files on the keyboard, not set key by key:
+
+1. `8101` function 2 `[00][len u16 BE]` opens a write of `len` bytes.
+2. `8101` function 3 sends the data, in chunks of up to 16 bytes.
+3. `8101` function 9 commits:
+   `[feature u16 = 1b05][table][02][00 00][len u8][CRC-32 BE]`.
+   The CRC is standard CRC-32 (zlib) over the data.
+4. `1B05` function 1 returns the enable state, and function 3 returns `01 01`.
+
+G HUB writes tables `01`, `02` and `03`, probably the Base, FN and G-Shift
+layers. An empty table is `00 00` (CRC `41d912ff`). With F12 disabled, table 1
+was the 13 bytes `00 01 | 06 01 00 80 00 00 00 80 00 00 00` (CRC `2dc49871`):
+the count is 1, and the 11-byte entry layout is not decoded yet.
+
+## Captures to take next
+
+- G502: physical presses of G4 to G11 in host mode, for the `8110` events.
+- G515: a remap to a different key and a macro assignment, to decode `1B05`
+  entries. Also a Game Mode key set (`4523`).

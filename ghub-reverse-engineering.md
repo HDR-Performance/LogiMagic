@@ -189,6 +189,81 @@ Logitech artwork.
     recommendations.
   - Persistent profile, language, reset guides, and the device pairing tool.
 
+### Observed live with the G515 (December 8, 2026)
+
+- **Home card:** name ("G515 LIGHTSPEED TKL"), battery with an icon, keyboard
+  render, and three quick buttons: key assignments, lighting and on-board
+  memory.
+- **Device rail:** LIGHTSYNC, Assignments (KEYCONTROL) and Game Mode, with
+  device settings at the bottom. Battery level and approximate hours are shown
+  at the top right of the canvas.
+- **LIGHTSYNC:**
+  - A Windows Dynamic Lighting toggle. While it is on, the panel is locked
+    and reads "To configure LIGHTSYNC, disable Windows Settings above".
+  - Tabs: Presets, Freestyle and Animations.
+  - Freestyle has a selection mode (select or paint brush), the current
+    colour, and "Colors on device" groups listing each colour with its key
+    count (for example "105 keys" and "1 key").
+  - Quick groups: WASD, Numbers, F-keys, Modifier, Arrow keys, Keys only.
+  - The colour picker adds an eyedropper.
+- **KEYCONTROL:**
+  - The first visit shows a six-slide introduction: remap keys, assign
+    multiple commands (up to five extra per key), modifiers and event types,
+    enable/disable custom assignments, and layers. Each slide has Skip, Back
+    and Next.
+  - The main screen has layer tabs Base, FN and G-Shift; curated and custom
+    presets; and a toolbar with rename, reset, share, duplicate and delete.
+    The canvas marks the toggle key, and an Enabled/Disabled switch shows its
+    shortcut (FN+F1).
+  - Clicking a key gives Remap, Use Default, Remap to G-Shift and Disable.
+    Editing a curated preset silently creates "New Mapping Preset N".
+  - The Remap dialog reads `[Modifier: None/Alt/Ctrl/Shift] + [Event:
+    Standard/Press/Hold/Release] [key] = [Assignment]`, with a reset button
+    and "+ Additional remapping".
+- **Game Mode:** presets of disabled keys, with a legend for keys disabled by
+  you, keys disabled by default, and keys that can't be modified.
+- **Device settings:**
+  - Battery, with a power breakdown (system, report rate and lighting in mW)
+    and estimated hours.
+  - Firmware for the keyboard and the receiver.
+  - PC-state LIGHTSYNC and startup effect.
+  - Inactivity lighting: effect, brightness, start after, all lights off
+    after.
+  - On-board memory mode with storage used, slot, defragment and restore.
+  - Effect on device, and the custom-assignments shortcut.
+
+## Macro model
+
+Taken from the user's `settings.db` (`data` table, a JSON blob).
+
+- Each macro is a "card" with `attribute: "MACRO_PLAYBACK"`, a `name`, and
+  `macro.type: "SEQUENCE"`. `onboardable: true` marks macros that can be
+  stored on the device.
+- `macro.sequence` holds one active mode:
+
+  | Field | UI name | Behaviour |
+  | --- | --- | --- |
+  | `simpleSequence` | No repeat | Plays once on press |
+  | `heldSequence` (+ `useRepeatActions`) | Repeat while holding | Loops while held |
+  | `toggleSequence` | Toggle | Loops until pressed again |
+  | `pressSequence` / `releaseSequence` (`showUpDown`) | Sequence | Separate actions on press and on release |
+
+  The other fields are `defaultDelay` (ms) and `useDefaultDelay`.
+- Components are `{"mouse": {"button": {"hidUsage": "1", "isDown": true}}}`,
+  `{"delay": {"durationMs": 25}}`, `{"mouseMacro": {"action": "BUTTON",
+  "hidUsage": 1}}` (a full click), plus keyboard, text, launch and system
+  steps from the macro editor.
+- Assignments are per profile:
+  `{"slotId": "g502hero_g8_m1", "cardId": <card id>}`. The slot IDs match
+  `metadata.json` in the device depot.
+
+The user's two macros:
+
+- **Kettle:** on G8 in Desktop: Default. A held sequence: button 1 down,
+  50 ms, button 1 up. That is a 50 ms auto-click.
+- **Rapid Fire:** a held sequence: primary click, then 25 ms, repeated
+  (about 40 clicks/s).
+
 For LogiMagic, match the layout, navigation, panel set and workflows. Use our
 own icons, fonts, wording, branding and device art. Logitech's assets,
 string text and trade dress must not ship in this MIT repository.
