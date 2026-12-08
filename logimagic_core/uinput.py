@@ -27,6 +27,19 @@ EVENT = struct.Struct("llHHi")
 KEY_CODES = frozenset(range(1, 256))
 
 
+def tap_chord(emit, keys, held):
+    """Press a shortcut and release just the keys it pressed, in reverse order."""
+    pressed = []
+    try:
+        for code in keys:
+            if code not in held:
+                emit(code, 1)
+                pressed.append(code)
+    finally:
+        for code in reversed(pressed):
+            emit(code, 0)
+
+
 class VirtualInput:
     """A virtual mouse and keyboard that plays macro output."""
 

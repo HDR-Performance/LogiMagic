@@ -67,6 +67,8 @@ Item {
         stepText.text = ""
         delayInput.value = 50
         mouseButton.currentIndex = 0
+        commandGroup.currentIndex = 0
+        commandChoice.currentIndex = 0
         stepDialog.open()
     }
 
@@ -303,6 +305,10 @@ Item {
                                                 onTriggered: editor.showStep("mouse", section.modelData.key)
                                             }
                                             MenuItem {
+                                                text: "System and commands"
+                                                onTriggered: editor.showStep("command", section.modelData.key)
+                                            }
+                                            MenuItem {
                                                 text: "Launch application"
                                                 onTriggered: editor.showStep("launch", section.modelData.key)
                                             }
@@ -421,7 +427,7 @@ Item {
         modal: true
         property string kind
         property string section
-        title: ({ text: "Add text", launch: "Launch application", delay: "Add delay", mouse: "Add mouse click" })[kind] || ""
+        title: ({ text: "Add text", launch: "Launch application", delay: "Add delay", mouse: "Add mouse click", command: "System and commands" })[kind] || ""
         contentItem: ColumnLayout {
             Field {
                 id: stepText
@@ -442,6 +448,29 @@ Item {
                 visible: stepDialog.kind === "mouse"
                 model: ["Left", "Right", "Middle", "Back", "Forward"]
             }
+            ComboBox {
+                id: commandGroup
+                visible: stepDialog.kind === "command"
+                Layout.fillWidth: true
+                model: backend.macroCommandGroups
+                textRole: "name"
+                valueRole: "items"
+                Accessible.name: "Command category"
+            }
+            ComboBox {
+                id: commandChoice
+                visible: stepDialog.kind === "command"
+                Layout.fillWidth: true
+                model: commandGroup.currentValue || []
+                textRole: "name"
+                valueRole: "id"
+                Accessible.name: "Command"
+            }
+            Note {
+                Layout.fillWidth: true
+                visible: stepDialog.kind === "command" && text !== ""
+                text: commandChoice.model[commandChoice.currentIndex]?.shortcut || ""
+            }
             Note {
                 Layout.fillWidth: true
                 visible: text !== ""
@@ -454,7 +483,8 @@ Item {
                 GButton {
                     label: "Add"
                     primary: true
-                    enabled: stepDialog.kind === "delay" || stepDialog.kind === "mouse" || stepText.text !== ""
+                    enabled: stepDialog.kind === "delay" || stepDialog.kind === "mouse"
+                             || (stepDialog.kind === "command" ? commandChoice.currentIndex >= 0 : stepText.text !== "")
                     onClicked: {
                         let ok = false
                         if (stepDialog.kind === "text")
@@ -463,6 +493,8 @@ Item {
                             ok = backend.editAddLaunch(stepDialog.section, stepText.text)
                         else if (stepDialog.kind === "delay")
                             ok = backend.editAddDelay(stepDialog.section, delayInput.value)
+                        else if (stepDialog.kind === "command")
+                            ok = backend.editAddCommand(stepDialog.section, commandChoice.currentValue)
                         else
                             ok = backend.editAddMouse(stepDialog.section, mouseButton.currentIndex + 1, "click")
                         if (ok)

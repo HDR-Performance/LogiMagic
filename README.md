@@ -145,7 +145,9 @@ open.
   lists the open windows, or takes a window class (`re:<regex>` works).
 - **Macros:** create, edit, duplicate or delete macros. Choose a playback
   type and add keystrokes, mouse clicks, text, delays or an application
-  launch. Recording captures keys and clicks inside the editor. Use a
+  launch. **System and commands** adds editing and navigation shortcuts,
+  media controls, volume, brightness, and desktop actions from the Linux
+  assignment library. Recording captures keys and clicks inside the editor. Use a
   standard delay or keep the recorded timings. Use **Create macro** in
   G502 Assignments to open the editor from the device.
 - **Macro Dev:** the test bench.

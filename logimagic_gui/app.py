@@ -20,7 +20,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, ROOT)
-from logimagic_core import animations, layouts, lighting, macro_editor, macros, mcp_server, service  # noqa: E402
+from logimagic_core import animations, commands, layouts, lighting, macro_editor, macros, mcp_server, service  # noqa: E402
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -1039,6 +1039,16 @@ class Backend(QObject):
     def editAddMouse(self, section, button, action):
         step = {"click": button} if action == "click" else {"button": button, "down": action == "down"}
         return self._edit_do(lambda: self._edit.add(section, step))
+
+    @Property("QVariantList", constant=True)
+    def macroCommandGroups(self):
+        return [{"name": group["name"],
+                 "items": [{"id": command_id, **commands.COMMANDS[command_id]} for command_id in group["ids"]]}
+                for group in commands.COMMAND_GROUPS]
+
+    @Slot(str, str, result=bool)
+    def editAddCommand(self, section, command):
+        return self._edit_do(lambda: self._edit.add(section, {"command": command}))
 
     @Slot(str, str, result=bool)
     def editAddLaunch(self, section, command):

@@ -22,7 +22,7 @@ import threading
 import time
 
 from . import animations, buttons, commands, device_settings, game_mode, gkeys, hidpp, layouts, lighting, macros, profiles
-from .uinput import KEY_CODES, REL_HWHEEL, VirtualInput
+from .uinput import KEY_CODES, REL_HWHEEL, VirtualInput, tap_chord
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
 LIGHTING_SW_ID = 0x0C  # separate from the button thread so replies never cross
@@ -119,27 +119,34 @@ class LoggedOutput:
     def __init__(self, log):
         self.log = log
         self.device = None
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.down = set()
 
     def emit(self, code, value):
         with self.lock:
             if self.device is None:
                 self.device = VirtualInput()
             self.device.emit(code, value)
-        self.log.add("output", code=code, key=KEY_NAMES.get(code, str(code)), down=bool(value))
+            (self.down.add if value else self.down.discard)(code)
+            self.log.add("output", code=code, key=KEY_NAMES.get(code, str(code)), down=bool(value))
+
+    def emit_chord(self, keys):
+        with self.lock:
+            tap_chord(self.emit, keys, self.down)
 
     def emit_rel(self, code, value, name=""):
         with self.lock:
             if self.device is None:
                 self.device = VirtualInput()
             self.device.emit_rel(code, value)
-        self.log.add("output", code=code, key=name or str(code), down=True)
+            self.log.add("output", code=code, key=name or str(code), down=True)
 
     def close(self):
         with self.lock:
             if self.device:
                 self.device.close()
                 self.device = None
+                self.down.clear()
 
 
 class Service:

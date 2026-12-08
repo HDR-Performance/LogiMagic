@@ -17,6 +17,7 @@ Steps:
     {"button": B, "down": true|false}
     {"key": K, "down": true|false}   Linux key code (KEY_A = 30)
     {"tap": K}              key down and up
+    {"command": "copy"}     a built-in shortcut from the assignment library
     {"text": "hello"}       type text (US layout)
     {"delay": ms}
     {"launch": ["prog", "arg"]}  start a program (no shell, not waited for)
@@ -34,7 +35,8 @@ import subprocess
 import threading
 import time
 
-from .uinput import MOUSE_BUTTONS
+from . import commands
+from .uinput import MOUSE_BUTTONS, tap_chord
 
 MODES = ("once", "held", "toggle", "sequence")
 MIN_DELAY_MS = 1
@@ -68,7 +70,7 @@ TEXT_KEYS = {
 }
 TEXT_KEYS.update({c.upper(): (code, True) for c, (code, _) in list(TEXT_KEYS.items()) if c.isalpha()})
 KEY_LEFTSHIFT = 42
-STEP_KINDS = ("click", "button", "key", "tap", "text", "delay", "launch")
+STEP_KINDS = ("click", "button", "key", "tap", "command", "text", "delay", "launch")
 MAX_DELAY_MS = 600_000
 MAX_NAME = 64
 
@@ -99,6 +101,8 @@ def validate(macro):
         for step in macro.get(name, []):
             if not any(k in step for k in STEP_KINDS):
                 raise MacroError(f"{macro.get('name')}: unknown step {step}")
+            if "command" in step:
+                check_step(macro.get("name"), step)
             if "text" in step and any(c not in TEXT_KEYS for c in step["text"]):
                 raise MacroError(f"{macro.get('name')}: can't type {step['text']!r} yet")
             if "launch" in step and not (isinstance(step["launch"], list) and step["launch"]
@@ -184,6 +188,11 @@ def check_step(name, step):
         if not _is_int(step["tap"], 1, 248):
             raise MacroError(f"{name}: tap needs a Linux key code 1-248")
         return {"tap": step["tap"]}
+    if "command" in step:
+        command = step["command"]
+        if not isinstance(command, str) or command not in commands.COMMANDS:
+            raise MacroError(f"{name}: unknown shortcut {command!r}")
+        return {"command": command}
     if "text" in step:
         text = step["text"]
         if not isinstance(text, str) or not text or len(text) > 2000:
@@ -226,6 +235,9 @@ def step_label(step):
         return "key", KEY_LABELS.get(step["key"], f"Key {step['key']}"), "down" if step["down"] else "up"
     if "tap" in step:
         return "key", KEY_LABELS.get(step["tap"], f"Key {step['tap']}"), ""
+    if "command" in step:
+        command = commands.COMMANDS[step["command"]]
+        return "command", command["name"], command["shortcut"]
     if "text" in step:
         return "text", step["text"], ""
     if "launch" in step:
@@ -389,6 +401,13 @@ class Player:
         elif "tap" in step:
             self.output.emit(step["tap"], 1)
             self.output.emit(step["tap"], 0)
+        elif "command" in step:
+            keys = commands.COMMANDS[step["command"]]["keys"]
+            emit_chord = getattr(self.output, "emit_chord", None)
+            if emit_chord:
+                emit_chord(keys)
+            else:
+                tap_chord(self.output.emit, keys, self._held)
         elif "text" in step:
             for char in step["text"]:
                 code, shift = TEXT_KEYS[char]

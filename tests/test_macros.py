@@ -10,7 +10,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from logimagic_core import macro_editor, macros  # noqa: E402
+from logimagic_core import macro_editor, macros, service  # noqa: E402
 from logimagic_core.uinput import BTN_LEFT  # noqa: E402
 
 
@@ -67,6 +67,15 @@ class ModelTest(unittest.TestCase):
         for macro in bad:
             with self.assertRaises(macros.MacroError, msg=macro):
                 macros.check(macro)
+
+    def test_command_is_one_validated_step_and_gets_one_standard_delay(self):
+        macro = macros.check({"name": "Shortcut", "mode": "held", "standard_delay": 25,
+                              "steps": [{"command": "redo"}, {"delay": 900}]})
+        self.assertEqual(macros.playable(macro, macro["steps"]), [{"command": "redo"}, {"delay": 25}])
+        self.assertEqual(macros.step_label(macro["steps"][0]), ("command", "Redo", "Ctrl+Shift+Z"))
+        for invalid in ("missing", ["copy"], {"command": "copy"}):
+            with self.assertRaises(macros.MacroError):
+                macros.check_step("Shortcut", {"command": invalid})
 
     def test_standard_delay_satisfies_loops_and_replaces_delays(self):
         macro = macros.check({"name": "x", "mode": "held", "standard_delay": 30,
@@ -174,6 +183,23 @@ class EditorTest(unittest.TestCase):
 
 
 class PlayerTest(unittest.TestCase):
+    def test_command_preserves_modifier_held_by_recorded_step(self):
+        out = play({"name": "Copy", "mode": "once", "steps": [
+            {"key": 29, "down": True}, {"command": "copy"}, {"key": 29, "down": False},
+            {"command": "volume_up"},
+        ]})
+        self.assertEqual(out.events, [(29, 1), (46, 1), (46, 0), (29, 0), (115, 1), (115, 0)])
+
+    def test_command_preserves_modifier_held_on_shared_output(self):
+        out = service.LoggedOutput(service.EventLog())
+        out.device = FakeOutput()
+        out.emit(29, 1)
+        player = macros.Player({"name": "Redo", "mode": "once", "steps": [{"command": "redo"}]}, out)
+        player.press()
+        player.wait()
+        self.assertEqual(out.device.events, [(29, 1), (42, 1), (44, 1), (44, 0), (42, 0)])
+        self.assertEqual(out.down, {29})
+
     def test_once_with_standard_delays(self):
         macro = macros.check({"name": "x", "mode": "once", "standard_delay": 5,
                               "steps": [{"key": 35, "down": True}, {"delay": 900}, {"key": 35, "down": False},
