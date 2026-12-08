@@ -60,6 +60,7 @@ Column {
     function loadSaved() {
         const saved = backend.lightEffect
         audioBase.load(saved.effect === "audio" ? saved.base_color : "")
+        audioAngle.value = saved.effect === "audio" ? saved.angle ?? 0 : 0
         rippleBase.load(saved.effect === "ripple" ? saved.base_color : "")
         if (ctx.isMouse) animation = "audio"
         if (saved.effect !== "audio") {
@@ -339,6 +340,17 @@ Column {
                 }
             }
         }
+        Column {
+            visible: panel.audioSelected && !ctx.isMouse
+            width: parent.width
+            spacing: 5
+            SectionLabel { text: "Angle  " + audioAngle.value + "°" }
+            Slider { id: audioAngle; width: parent.width; from: 0; to: 359; stepSize: 1; snapMode: Slider.SnapAlways }
+            Text {
+                text: "From spacebar · 0° up · 90° right"
+                color: Theme.textSoft; font.family: Theme.font; font.pixelSize: 12
+            }
+        }
         BaseColorControl { id: audioBase; visible: panel.audioSelected }
         SectionLabel { visible: !panel.audioSelected; text: "Period  " + animationPeriod.value + " ms" }
         Slider {
@@ -357,7 +369,7 @@ Column {
             onClicked: {
                 if (panel.audioSelected) {
                     backend.applyAudio(panel.audioStyle.key, panel.audioColors.slice(0, panel.audioColorCount),
-                                       animationBrightness.value, audioBase.value)
+                                       animationBrightness.value, audioBase.value, audioAngle.value)
                 } else {
                     backend.applyAnimation(panel.animation, ctx.hex(ctx.paintColor), ctx.hex(panel.starBackground),
                                            animationPeriod.value, animationBrightness.value, panel.direction)

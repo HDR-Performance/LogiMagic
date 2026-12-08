@@ -79,4 +79,5 @@ Evidence key:
 The optional Audio Visualizer reads the Linux playback monitor and drives the
 G512 and G515 key LEDs and the G502 Primary and Logo zones. Headroom, Spectrum,
 Thermal, and Monochrome support a selectable base color. G515 Ripple also supports
-a base color through its software renderer.
+a base color through its software renderer. Keyboard audio effects radiate from
+the spacebar along a user-selected angle.

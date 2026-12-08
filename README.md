@@ -157,7 +157,10 @@ open.
     On the G512, G515, or G502, choose **Animations → Audio Visualizer** and press
     **Start visualizer** to react to the default playback output. **Headroom**
     shows normal, strong, and near-full-scale signal levels. **Spectrum**
-    lights the keyboard from left to right for bass, mids, and highs. On the
+    colors the wave from bass at its origin through mids and highs. On the
+    keyboards, the effect starts at the spacebar and reaches farther as the
+    music gets louder. Use **Angle** to set the direction clockwise from up
+    (0° up, 90° right). On the
     G502, bass lights Primary, treble lights Logo, and mids contribute to both.
     **Thermal** maps quiet-to-loud energy to a heat palette.
     Choose one to three effect colors, or one color in **Monochrome**.

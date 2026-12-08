@@ -21,6 +21,7 @@ Notable changes to LogiMagic are documented here. The format follows
 - Optional desktop playback visualizer for G512, G515, and G502 with Headroom,
   Spectrum, Thermal, and Monochrome styles and customizable palettes.
 - Optional steady base color for Audio Visualizer and G515 Ripple.
+- Spacebar-origin keyboard Audio Visualizer with an adjustable travel angle.
 - Python wheel and source distribution, Linux CI, release verification
   scripts, and optional udev and systemd integration files.
 - A sanitized HID++ framing fixture and a non-root CLI smoke check.

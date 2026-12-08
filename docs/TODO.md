@@ -53,6 +53,8 @@ Worked in order. Items 2-6 run in parallel on separate branches
       Visualizer and G515 Ripple. Live music produced changing Spectrum frames
       with the base on and off on every device. Camera footage showed the G515,
       part of the G512, and the mouse logo responding.
+- [x] Add adjustable spacebar-origin direction for keyboard Audio Visualizer.
+      Verified the 0° and 90° paths with quiet and loud test tones on both keyboards.
 - [ ] Observe the remaining Audio Visualizer styles and check G515 idle and
       wake while playback continues.
 - [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.

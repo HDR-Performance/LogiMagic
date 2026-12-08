@@ -6,6 +6,7 @@ import struct
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .audio_direction import spacebar_path
 from .color_layers import base_color, over_base
 from .hal.playback_audio import SAMPLE_RATE
 from .protocol.lighting import parse_color
@@ -47,6 +48,11 @@ def normalize_audio(params: dict[str, Any]) -> dict[str, Any]:
     if not 1 <= brightness <= 100:
         raise ValueError("Brightness must be 1–100")
     spec = {"effect": "audio", "style": style, "palette": [color.hex() for color in colors], "brightness": brightness}
+    if "angle" in params:
+        angle = params["angle"]
+        if type(angle) is not int or not 0 <= angle < 360:
+            raise ValueError("Angle must be a whole number from 0 to 359")
+        spec["angle"] = angle
     if params.get("base_color"):
         spec["base_color"] = base_color(params["base_color"]).hex()
     return spec
@@ -86,9 +92,15 @@ class AudioAnimation:
         self.style = spec["style"]
         self.base = bytes(round(channel * self.gain) for channel in base_color(spec.get("base_color", "")))
         self.two_zones = two_zones
+        keys = tuple(keys)
+        self.path = spacebar_path(keys, spec.get("angle", 0))
         positions = {k["usage"]: k["x"] + k["w"] / 2 for k in keys}
         width = max(positions.values(), default=0) + 0.1
         self.zones = {key: min(2, int(x * 3 / width)) for key, x in positions.items()}
+        if self.path:
+            self.zones = {key: min(2, int(distance * 3)) for key, distance in self.path.items()}
+        self.reach = 0.0
+        self.last_frame_at = 0.0
         for usage in extra:
             self.zones.setdefault(usage, 0)
         self.window: list[float] = []
@@ -99,7 +111,7 @@ class AudioAnimation:
         return bytes(round(channel * self.gain * level) for channel in color)
 
     def frame(self, elapsed: float) -> dict[int, bytes]:
-        """Render the current audio block, with silence leaving the LEDs dark."""
+        """Render current playback, returning to the selected base in silence."""
         pcm = self.read_pcm()
         if pcm:
             self.window.extend(value / 32768 for (value,) in struct.iter_unpack("<h", pcm))
@@ -107,13 +119,22 @@ class AudioAnimation:
             self.last_audio = elapsed
         samples = self.window
         if not samples or elapsed - self.last_audio > 0.15:
+            self.reach = 0.0
+            self.last_frame_at = elapsed
             return dict.fromkeys(self.zones, self.base)
         rms = math.sqrt(sum(s * s for s in samples) / len(samples))
         if rms < 0.001:
+            self.reach = 0.0
+            self.last_frame_at = elapsed
             return dict.fromkeys(self.zones, self.base)
         level = min(1.0, math.sqrt(rms * 4))
         if self.style == "spectrum":
             colors = [self._color(i, energy) for i, energy in enumerate(_spectrum(samples))]
+            if self.path:
+                # Carry a little of each band through the wave, so bright treble can
+                # still start the wave at the spacebar during a quiet passage.
+                bleed = [max(color[channel] for color in colors) // 5 for channel in range(3)]
+                colors = [bytes(max(channel, b) for channel, b in zip(color, bleed)) for color in colors]
         elif self.style == "headroom":
             peak = max(map(abs, samples))
             colors = [self._color(2 if peak >= 0.995 else 1 if peak >= 0.5 else 0, level)] * 3
@@ -127,4 +148,17 @@ class AudioAnimation:
                 colors[1],
                 bytes(max(a, b) for a, b in zip(colors[1], colors[2])),
             ]
-        return {key: over_base(colors[zone], self.base) for key, zone in self.zones.items()}
+        if not self.path:
+            return {key: over_base(colors[zone], self.base) for key, zone in self.zones.items()}
+        target = min(1.0, max(level, rms**0.25))
+        dt = max(0.0, elapsed - self.last_frame_at)
+        self.last_frame_at = elapsed
+        response = 0.035 if target >= self.reach else 0.18
+        self.reach += (target - self.reach) * (1 - math.exp(-dt / response))
+        frame = {}
+        for key, zone in self.zones.items():
+            distance = self.path.get(key, 0.0)
+            gain = max(0.0, min(1.0, (self.reach - distance + 0.18) / 0.22))
+            color = bytes(round(channel * gain) for channel in colors[zone])
+            frame[key] = over_base(color, self.base)
+        return frame

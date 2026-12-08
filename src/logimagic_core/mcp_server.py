@@ -73,6 +73,12 @@ TOOLS = [
             "period": {"type": "integer"},
             "brightness": {"type": "integer", "default": 100},
             "style": {"type": "string", "enum": ["headroom", "spectrum", "thermal", "mono"]},
+            "angle": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 359,
+                "description": "Keyboard angle clockwise from up",
+            },
             "base_color": {"type": "string", "description": "Optional RGB base color in RRGGBB"},
             "palette": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 3},
             "direction": {"type": "string", "enum": ["right", "left", "down", "up", "out", "in"]},

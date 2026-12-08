@@ -53,6 +53,7 @@ files = [
     "src/logimagic_core/protocol/framing.py",
     "src/logimagic_core/protocol/rgb_frames.py",
     "src/logimagic_core/ripple.py",
+    "src/logimagic_core/audio_direction.py",
     "src/logimagic_core/audio_visualizer.py",
     "src/logimagic_core/color_layers.py",
     "src/logimagic_core/hal/playback_audio.py",

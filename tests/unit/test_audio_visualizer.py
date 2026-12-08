@@ -81,3 +81,26 @@ class AudioVisualizerTest(unittest.TestCase):
         frame = effect.frame(0)
         self.assertEqual(frame[4], frame[6])
         self.assertGreater(frame[4][1], 150)
+
+    def test_spacebar_wave_starts_low_and_rotates_toward_the_right(self) -> None:
+        from logimagic_core.audio_direction import spacebar_path
+
+        keys = [{"usage": usage, "x": x, "y": y, "w": 1, "h": 1} for usage, x, y in ((44, 4, 5), (4, 4, 1), (5, 8, 5))]
+        up, right = spacebar_path(keys, 0), spacebar_path(keys, 90)
+        self.assertEqual(up[44], 0)
+        self.assertEqual(right[44], 0)
+        self.assertGreater(up[4], up[5])
+        self.assertGreater(right[5], right[4])
+
+        block = struct.pack("<h", 3000) * 1024
+        animation = AudioAnimation(normalize_audio({"style": "mono", "angle": 0}), keys, lambda: block)
+        first = animation.frame(0)
+        self.assertGreater(max(first[44]), 0)
+        self.assertEqual(first[4], bytes(3))
+        animation.read_pcm = lambda: struct.pack("<h", 24000) * 1024
+        self.assertGreater(max(animation.frame(0.15)[4]), 0)
+
+    def test_invalid_angles_fail_validation(self) -> None:
+        for angle in (-1, 360, 12.5, True):
+            with self.subTest(angle=angle), self.assertRaisesRegex(ValueError, "Angle"):
+                normalize_audio({"angle": angle})
