@@ -91,15 +91,18 @@ Flickable {
         SettingRow {
             visible: view.device === "g515"
             title: "Inactivity lighting"
-            subtitle: "Seconds since the last key press. G515 dims first, then turns its lights off."
+            subtitle: view.info.inactivity
+                      ? "Seconds since the last key press. G515 dims first, then turns its lights off."
+                      : "Current timers unavailable."
             Row {
+                visible: !!view.info.inactivity
                 spacing: 8
                 Column {
                     SectionLabel { text: "Dim after" }
                     SpinBox {
                         id: dimTime
                         from: 1; to: 65534; editable: true
-                        value: view.info.inactivity ? view.info.inactivity.dim_after : 60
+                        value: view.info.inactivity ? view.info.inactivity.dim_after : from
                     }
                 }
                 Column {
@@ -107,7 +110,7 @@ Flickable {
                     SpinBox {
                         id: offTime
                         from: 2; to: 65535; editable: true
-                        value: view.info.inactivity ? view.info.inactivity.off_after : 300
+                        value: view.info.inactivity ? view.info.inactivity.off_after : from
                     }
                 }
                 GButton {

@@ -38,6 +38,13 @@ Worked in order. Items 2-6 run in parallel on separate branches
 - [ ] Check G512 assignments on hardware and implement G-Shift.
 - [ ] Exercise the G515 inactivity thresholds and G512 animation idle detection
       on hardware.
+- [ ] Diagnose intermittent G515 lighting effects on the physical keyboard.
+      The user still sees issues after the frame pacing and busy-retry fix.
+      Effects reportedly freeze on a static frame after changing either the
+      polling (report) rate or the effect speed from its default. When camera
+      access is available, start from defaults, change one setting at a time,
+      and compare the visible LEDs with service events. Check whether returning
+      to the default restores motion, and test idle/wake separately.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 

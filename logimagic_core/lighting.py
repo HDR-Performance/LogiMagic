@@ -132,6 +132,16 @@ class Lighting:
         if self.rgb_feature:
             self.dev.request(self.rgb_feature, 5, b"\x01\x03\x03" if idle else b"\x01\x03\x05")
 
+    def get_inactivity(self):
+        """Read the current 8071 inactivity thresholds in seconds."""
+        if not self.rgb_feature:
+            raise LightingError("device has no RGB_EFFECTS inactivity timers")
+        reply = self.dev.request(self.rgb_feature, 7, bytes(7))
+        if len(reply) < 7 or reply[0] != 0:
+            raise LightingError("unexpected inactivity timer response")
+        return {"dim_after": int.from_bytes(reply[3:5], "big"),
+                "off_after": int.from_bytes(reply[5:7], "big")}
+
     def set_inactivity(self, dim_after, off_after):
         """Set the 8071 inactivity thresholds, in seconds from last activity."""
         if not 1 <= dim_after < off_after <= 65535:

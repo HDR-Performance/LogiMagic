@@ -93,3 +93,17 @@ class G515KeeperTest(unittest.TestCase):
         with self.assertRaises(hidpp.HidppBusy):
             device.request(10, 7)
         self.assertEqual(device.read.call_count, 2)
+
+    def test_device_info_reads_the_keyboard_timers_instead_of_saved_values(self):
+        device = Mock()
+        device.feature_index.side_effect = {lighting.COLOR_LED_EFFECTS: None,
+                                            lighting.RGB_EFFECTS: 9,
+                                            lighting.PER_KEY_LIGHTING: None,
+                                            lighting.PER_KEY_LIGHTING_V2: 10}.get
+        device.request.return_value = bytes.fromhex("00 00 00 00 3c 01 2c") + bytes(9)
+        self.svc.settings["g515"]["inactivity"] = {"dim_after": 40, "off_after": 120}
+        with patch.object(self.svc, "_open", return_value=nullcontext(device)), \
+                patch.object(service.device_settings, "read_all", return_value={}):
+            info = self.svc.device_info({"device": "g515"}, "gui")
+        self.assertEqual(info["inactivity"], {"dim_after": 60, "off_after": 300})
+        device.request.assert_called_once_with(9, 7, bytes(7))

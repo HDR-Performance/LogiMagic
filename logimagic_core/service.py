@@ -997,10 +997,13 @@ class Service:
                     info["dpi_lighting_always_on"] = device_settings.dpi_lighting_always_on(dev)
                 except (LookupError, ValueError, hidpp.HidppError):
                     pass
-            if name == "g515" and "battery" in info:
-                self._add_battery_estimate(info["battery"])
-        if name == "g515":
-            info["inactivity"] = self.settings["g515"]["inactivity"]
+            if name == "g515":
+                if "battery" in info:
+                    self._add_battery_estimate(info["battery"])
+                try:
+                    info["inactivity"] = lighting.Lighting(dev).get_inactivity()
+                except (OSError, hidpp.HidppError, lighting.LightingError) as error:
+                    info.setdefault("errors", {})["inactivity"] = str(error)
         if "dpi_range" in info:
             info["dpi_range"] = list(info["dpi_range"])
         if name == "g502":

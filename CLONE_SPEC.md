@@ -57,7 +57,7 @@ Evidence key:
 | T3 | KEYCONTROL remaps: Base, FN and G-Shift layers, modifiers and event types, up to 5 extra actions | UI; CAP 1B05 tables | TODO: captured F12 → A and F11 → macro samples. General row encoding and macro references still need validation |
 | T4 | Game Mode | UI; CAP 4523 | PARTIAL: add Caps Lock and F12 to the default bitmap and restore defaults. Request checked against capture. Full control-to-key mapping and live LogiMagic checks remain open |
 | T5 | Battery level and estimated hours | UI | PARTIAL: 1004 level and discharge-based hours in the canvas and settings; estimate checked with simulated readings |
-| T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | PARTIAL: editable, saved thresholds reapplied at start and reconnect; request bytes checked against the capture; hardware timing remains to be checked |
+| T6 | Inactivity lighting: dim after, off after | UI; CAP 8071 fn7 | PARTIAL: settings show the keyboard's current thresholds. Read and write layouts verified against G HUB traffic; hardware timing remains to be checked |
 | T7 | Startup effect, PC-state lighting | UI | TODO |
 
 ## Application

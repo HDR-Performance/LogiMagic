@@ -143,6 +143,10 @@ Examples:
   selects zone `ff` index 1 with zero params.
 - Function 7 `[01 00 00 00 3c 01 2c]` sets the inactivity timers: dim after
   60 s, off after 300 s. This matches the device settings page.
+- Function 7 with seven zero bytes reads the current timers. One G515
+  session returned `00 00 00 00 3c 01 2c` before G HUB wrote 60/270 s.
+  Reply bytes 3–4 and 5–6 hold the dim and off thresholds in seconds,
+  each as a big-endian u16.
 
 ### Keeping the lighting: idle, wake and reconnect
 

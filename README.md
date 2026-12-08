@@ -136,7 +136,8 @@ open.
     inversion (G512), on-board memory mode and start-up behaviour (G502).
     On G502, the indicator follows regular host-mode DPI level changes.
     **DPI indicator always on** controls whether it stays lit between changes.
-    On G515, set the inactivity dim and off thresholds in seconds. An
+    On G515, read and set the keyboard's inactivity dim and off thresholds
+    in seconds. An
     estimated battery runtime appears after readings at least 30 minutes
     apart show a drop of at least two percentage points. Reopen the
     device page to take a new reading.
