@@ -66,7 +66,7 @@ Evidence key:
 | --- | --- | --- | --- |
 | A1 | Profiles: Desktop default plus per-game/app profiles | UI profile selector; CFG | PASS: create, switch, delete, apps; lighting, assignments and DPI per profile; switch tested with a config copy |
 | A2 | Auto-switch profile on the active application | UI | PASS: Hyprland activewindow events and a persistent profile; focused class read live |
-| A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | TODO |
+| A3 | LIGHTSYNC across devices (one effect on all) | DB `syncable` | PARTIAL: apply Fixed or Off to all connected devices from Presets; routing and failure reporting checked with simulated devices. Shared animation and phase sync remain open |
 | A4 | Import G HUB macros | CFG | PASS: `macro import` |
 | A5 | Agent test bench (LogiMagic-only) | — | PASS: Macro Dev tab and MCP |
 | A6 | Window layout: top bar, device cards, rail + panel + canvas, Esc goes back, General Settings | UI | PASS: rendered offscreen and on screen; rechecked offscreen after merging G512 Game Mode |

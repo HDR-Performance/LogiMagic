@@ -92,6 +92,7 @@ class Backend(QObject):
         self._lock = threading.Lock()
         self._light = {"device": "", "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
         self._light_status = ""
+        self._syncing_lighting = False
         self._saved_lighting = {}
         self._frame_lock = threading.Lock()
         self._frame_dirty = threading.Event()
@@ -391,7 +392,7 @@ class Backend(QObject):
     def previewColors(self, device):
         """Key colours for a home-screen preview, from the saved lighting."""
         state = self._saved_lighting.get(device, {})
-        if state.get("frame"):
+        if state.get("mode") == "freestyle" and state.get("frame"):
             return state["frame"]
         color = (state.get("zones", {}).get("all") or {}).get("color", "")
         if len(color) == 6:
@@ -477,6 +478,19 @@ class Backend(QObject):
                 self.lightingChanged.emit()
         threading.Thread(target=work, daemon=True).start()
 
+    @Property(bool, notify=lightingChanged)
+    def syncingLighting(self):
+        return self._syncing_lighting
+
+    @Slot(str)
+    def syncLighting(self, color):
+        if self._syncing_lighting:
+            return
+        self._syncing_lighting = True
+        self._light_status = "Applying lighting…"
+        self.lightingChanged.emit()
+        self._async("sync_lighting", "sync_lighting", {"color": color})
+
     # ----- device info, assignments, settings --------------------------------
     def _async(self, tag, method, params=None):
         """Call the service on a worker thread; the result arrives in _on_done."""
@@ -493,6 +507,28 @@ class Backend(QObject):
     @Slot(str, "QVariant")
     def _on_done(self, tag, result):
         error = result.get("error") if isinstance(result, dict) else None
+        if tag == "sync_lighting":
+            self._syncing_lighting = False
+            if error:
+                self._light_status = error
+            else:
+                applied = result["applied"]
+                if self._light["device"] in applied:
+                    color = result["color"]
+                    state = {"mode": "preset", "zones": {"all": {"color": color}}}
+                    with self._frame_lock:
+                        self._light["state"] = state
+                        self._light["frame"] = {
+                            str(key["usage"]): "000000" if color == "off" else color
+                            for key in self._light["layout"]
+                        }
+                self._light_status = ("Applied to " + ", ".join(DEVICE_NAMES[name] for name in applied)
+                                      if applied else "Lighting was not applied")
+                if result["failed"]:
+                    failed = ", ".join(DEVICE_NAMES[name] for name in result["failed"])
+                    self._light_status += f" · Failed: {failed}"
+            self.lightingChanged.emit()
+            return
         if error:
             self._light_status = error
             self.lightingChanged.emit()

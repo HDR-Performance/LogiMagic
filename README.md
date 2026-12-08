@@ -111,6 +111,8 @@ open.
     yet.
   - **LIGHTSYNC:** Presets (Fixed, Cycle, Off, per zone) and Freestyle
     (paint brush or select per key, quick groups, colours on device).
+    In Presets, **Apply to all devices** applies Fixed or Off to every
+    connected device and saves the result in the active profile.
   - **Game mode** (G512): click keys on the keyboard to disable them while
     the keyboard's Game Mode key is on. Red keys are yours, amber ones are
     the defaults (both Windows keys); **Restore default settings** goes back

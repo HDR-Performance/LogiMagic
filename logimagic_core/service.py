@@ -553,6 +553,23 @@ class Service:
         self.log.add("lighting", device=name, color=color, zone=zone, source=client)
         return {"ok": True}
 
+    def sync_lighting(self, params, client):
+        """Apply a shared fixed colour or Off to all connected devices."""
+        color = params["color"]
+        if color != "off":
+            color = lighting.parse_color(color).hex()
+        applied, failed = [], {}
+        for name, connected in self.devices({}, client).items():
+            if not connected:
+                continue
+            try:
+                self.set_color({"device": name, "color": color, "zone": "all"}, client)
+            except (OSError, LookupError, hidpp.HidppError, lighting.LightingError) as error:
+                failed[name] = str(error)
+            else:
+                applied.append(name)
+        return {"color": color, "applied": applied, "failed": failed}
+
     def get_lighting(self, params, client):
         """Zones, effects, key layout and current key colours for the editor."""
         name = params["device"]
@@ -808,7 +825,7 @@ class Service:
         "type_text": type_text, "start_bindings": start_bindings, "stop_bindings": stop_bindings,
         "events": events, "report_test_event": report_test_event, "clear_testpad": clear_testpad,
         "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
-        "lighting_state": lighting_state,
+        "lighting_state": lighting_state, "sync_lighting": sync_lighting,
         "get_settings": get_settings, "set_setting": set_setting, "list_clients": list_clients,
         "device_info": device_info, "set_dpi_levels": set_dpi_levels, "set_dpi": set_dpi,
         "set_report_rate": set_report_rate, "set_fn_inversion": set_fn_inversion,

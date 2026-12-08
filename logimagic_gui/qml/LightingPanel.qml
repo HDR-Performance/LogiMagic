@@ -31,6 +31,7 @@ Column {
     // -- presets --
     Column {
         visible: ctx.lightTab === 0
+        enabled: !backend.syncingLighting
         width: parent.width
         spacing: 14
         SectionLabel { text: "Lighting zone"; visible: backend.lightZones.length > 1 }
@@ -83,6 +84,12 @@ Column {
                 from: 1; to: 100; stepSize: 1; value: 100
                 onMoved: panel.applyPreset()
             }
+        }
+        GButton {
+            label: backend.syncingLighting ? "Applying lighting…" : "Apply to all devices"
+            visible: ctx.effect === "fixed" || ctx.effect === "off"
+            enabled: backend.devices.filter(device => device.connected).length > 1
+            onClicked: backend.syncLighting(ctx.effect === "off" ? "off" : ctx.hex(ctx.paintColor))
         }
     }
 
