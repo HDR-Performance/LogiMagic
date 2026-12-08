@@ -40,6 +40,11 @@ GROUPS = {
 }
 
 
+def g515_key_id(usage):
+    """8081 key ID on the G515: usage − 3, with the modifiers E0–E7 at 0x68–0x6F."""
+    return 0x68 + (usage - 0xE0) if usage >= 0xE0 else usage - 3
+
+
 class LightingError(Exception):
     pass
 
@@ -131,10 +136,17 @@ class Lighting:
             self.dev.request(self.rgb_feature, 1, payload)
 
     def fixed(self, color, zone="all"):
+        if self.key_v2_feature:
+            # The G515 accepts zone effects but doesn't show them; paint every key, as G HUB does.
+            self._keys_8081({}, color)
+            return
         for z, _name, effects in self._select(zone):
             self._set_effect(z, effects, EFFECT_FIXED, color + bytes([RAMP]))
 
     def off(self, zone="all"):
+        if self.key_v2_feature:
+            self._keys_8081({}, b"\x00\x00\x00")
+            return
         for z, _name, effects in self._select(zone):
             self._set_effect(z, effects, EFFECT_OFF, b"")
 
@@ -161,30 +173,37 @@ class Lighting:
         frame = self.read_keys()
         if base is not None:
             frame = dict.fromkeys(frame, base)
-        self.off(zone="all")  # G HUB switches the zone effect off before a frame
         frame.update(colors)
-        entries = list(frame.items())
-        for start in range(0, len(entries), 3):
-            chunk = entries[start:start + 3]
-            payload = b"\x00\x01" + len(chunk).to_bytes(2, "big")
-            for usage, rgb in chunk:
-                payload += bytes([usage]) + rgb
-            self.dev.request(self.key_feature, 3, payload)
-        self.dev.request(self.key_feature, 5)
+        self.off(zone="all")  # G HUB switches the zone effect off before a frame
+        self.write_frame(frame)
 
     def read_keys(self, page=1):
         """Return {key: RGB bytes} for a page of an 8080 device's current frame."""
         if not self.key_feature:
             raise LightingError("reading key colours needs 8080 per-key lighting")
         page_id = page.to_bytes(2, "big")
-        count = int.from_bytes(self.dev.request(self.key_feature, 1, page_id)[0:2], "big")
         frame = {}
-        for offset in range(0, count, 14):
+        # Function 1's second field is not a reliable count, so read until the list ends.
+        for offset in range(0, 256, 14):
             reply = self.dev.request(self.key_feature, 2, page_id + offset.to_bytes(2, "big"))
-            for i in range(min(14, count - offset)):
-                entry = reply[4 + 4 * i:8 + 4 * i]
+            entries = [reply[4 + 4 * i:8 + 4 * i] for i in range(14)]
+            for entry in entries:
+                if len(entry) < 4 or entry[0] == 0:
+                    return frame
                 frame[entry[0]] = bytes(entry[1:4])
         return frame
+
+    def write_frame(self, frame, page=1):
+        """Write {key: RGB} with 64-byte reports (14 keys each), then commit."""
+        entries = list(frame.items())
+        for start in range(0, len(entries), 14):
+            chunk = entries[start:start + 14]
+            payload = page.to_bytes(2, "big") + len(chunk).to_bytes(2, "big")
+            payload += b"".join(bytes([key]) + rgb for key, rgb in chunk)
+            if len(chunk) <= 3:
+                payload = payload.ljust(17, b"\x00")  # force the 64-byte report like G HUB
+            self.dev.request(self.key_feature, 3, payload)
+        self.dev.request(self.key_feature, 5)
 
     def _keys_8081(self, colors, base):
         # Zone ff, effect index 1 (effect 0x13) hands the keys to software, as G HUB does.
@@ -193,7 +212,12 @@ class Lighting:
         ranges = []
         if base is not None:
             ranges += [(first, last, base) for first, last in G515_KEY_RANGES]
-        ranges += [(usage - 3, usage - 3, rgb) for usage, rgb in colors.items()]
+        # Merge neighbouring key IDs that share a colour into one range.
+        for key_id, rgb in sorted((g515_key_id(u), rgb) for u, rgb in colors.items()):
+            if ranges and base is None and ranges[-1][1] == key_id - 1 and ranges[-1][2] == rgb:
+                ranges[-1] = (ranges[-1][0], key_id, rgb)
+            else:
+                ranges.append((key_id, key_id, rgb))
         for start in range(0, len(ranges), 3):
             payload = b"".join(bytes([a, b]) + rgb for a, b, rgb in ranges[start:start + 3])
             self.dev.request(self.key_v2_feature, 5, payload)

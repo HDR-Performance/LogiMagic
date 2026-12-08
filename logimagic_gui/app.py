@@ -19,7 +19,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, ROOT)
-from logimagic_core import service  # noqa: E402
+from logimagic_core import layouts, service  # noqa: E402
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -58,6 +58,8 @@ class Backend(QObject):
     eventsChanged = Signal()
     padsChanged = Signal()
     runFinished = Signal(str)
+    lightingChanged = Signal()
+    _lightingLoaded = Signal("QVariant")
 
     def __init__(self):
         super().__init__()
@@ -73,6 +75,12 @@ class Backend(QObject):
         self._macros = []
         self._child = None
         self._lock = threading.Lock()
+        self._light = {"device": "", "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
+        self._light_status = ""
+        self._frame_lock = threading.Lock()
+        self._frame_dirty = threading.Event()
+        self._lightingLoaded.connect(self._on_lighting_loaded)
+        threading.Thread(target=self._frame_writer, daemon=True).start()
         self.client = self._connect()
         self.refresh_status()
         self.refresh_macros()
@@ -242,6 +250,154 @@ class Backend(QObject):
         self._run_state = message
         self.changed.emit()
 
+    # ----- lighting editor ---------------------------------------------------
+    @Slot(str)
+    def openDevice(self, device):
+        self._light = {"device": device, "zones": [], "per_key": False, "layout": [], "frame": {}, "state": {}}
+        self._light_status = "Reading lighting…"
+        self.lightingChanged.emit()
+
+        def work():
+            try:
+                client = service.Client(kind="gui")
+                info = client.call("get_lighting", {"device": device})
+                client.close()
+            except Exception as error:
+                info = {"device": device, "error": str(error).split(": ", 1)[-1]}
+            self._lightingLoaded.emit(info)
+        threading.Thread(target=work, daemon=True).start()
+
+    @Slot("QVariant")
+    def _on_lighting_loaded(self, info):
+        if info.get("device") != self._light["device"]:
+            return
+        if "error" in info:
+            self._light_status = info["error"]
+        else:
+            self._light = info
+            self._light_status = ""
+        self.lightingChanged.emit()
+
+    @Slot()
+    def closeDevice(self):
+        self._light["device"] = ""
+        self.lightingChanged.emit()
+
+    @Property(str, notify=lightingChanged)
+    def lightDevice(self):
+        return self._light["device"]
+
+    @Property(str, notify=lightingChanged)
+    def lightName(self):
+        return DEVICE_NAMES.get(self._light["device"], "")
+
+    @Property(str, notify=lightingChanged)
+    def lightStatus(self):
+        return self._light_status
+
+    @Property("QVariantList", notify=lightingChanged)
+    def lightZones(self):
+        return self._light["zones"]
+
+    @Property(bool, notify=lightingChanged)
+    def perKey(self):
+        return bool(self._light["per_key"])
+
+    @Property("QVariantList", notify=lightingChanged)
+    def layoutKeys(self):
+        return self._light["layout"]
+
+    @Property("QVariantMap", notify=lightingChanged)
+    def keyColors(self):
+        return dict(self._light["frame"])
+
+    @Property("QVariantList", notify=lightingChanged)
+    def colorsOnDevice(self):
+        shown = {str(k["usage"]) for k in self._light["layout"]}
+        groups = {}
+        for usage, color in self._light["frame"].items():
+            if usage in shown:
+                groups.setdefault(color, []).append(int(usage))
+        return [{"hex": c, "count": len(u), "usages": u}
+                for c, u in sorted(groups.items(), key=lambda item: -len(item[1]))]
+
+    @Property("QVariantList", constant=True)
+    def quickGroups(self):
+        return [{"name": name, "usages": usages} for name, usages in layouts.GROUPS.items()]
+
+    @Slot(str, result=str)
+    def zoneColor(self, zone):
+        zones = self._light.get("state", {}).get("zones", {})
+        effect = zones.get(zone) or zones.get("all") or {}
+        color = effect.get("color", "")
+        if color in ("", "off"):
+            return "#30333b"
+        if color == "cycle":
+            return "#9a5cff"
+        return "#" + color
+
+    @Slot("QVariantList", str)
+    def paintKeys(self, usages, color):
+        """Colour keys on screen now, and queue the frame for the device."""
+        with self._frame_lock:
+            for usage in usages:
+                self._light["frame"][str(int(usage))] = color.lower()
+        self._light.setdefault("state", {})["mode"] = "freestyle"
+        self.lightingChanged.emit()
+        self._frame_dirty.set()
+
+    def _frame_writer(self):
+        """Send only the newest frame, so dragging the brush never queues up."""
+        while True:
+            self._frame_dirty.wait()
+            self._frame_dirty.clear()
+            with self._frame_lock:
+                device = self._light["device"]
+                shown = {str(k["usage"]) for k in self._light["layout"]}
+                frame = {u: c for u, c in self._light["frame"].items() if u in shown}
+            if not device or not frame:
+                continue
+            try:
+                client = service.Client(kind="gui")
+                client.call("set_keys", {"device": device, "frame": frame})
+                client.close()
+            except Exception as error:
+                self._light_status = str(error).split(": ", 1)[-1]
+                self.lightingChanged.emit()
+
+    @Slot(str, str, str, int, int)
+    def applyEffect(self, zone, effect, color, period, brightness):
+        device = self._light["device"]
+        params = {"device": device, "zone": zone}
+        if effect == "off":
+            params["color"] = "off"
+        elif effect == "cycle":
+            params.update(color="cycle", period=period, brightness=brightness)
+        else:
+            params["color"] = color
+            if self._light["per_key"]:
+                # A fixed colour on a per-key keyboard is every key in that colour.
+                with self._frame_lock:
+                    for k in self._light["layout"]:
+                        self._light["frame"][str(k["usage"])] = color
+        state = self._light.setdefault("state", {})
+        state["mode"] = "preset"
+        state.setdefault("zones", {})
+        if zone == "all":
+            state["zones"].clear()
+        state["zones"][zone] = {"color": params["color"]}
+        self.lightingChanged.emit()
+
+        def work():
+            try:
+                client = service.Client(kind="gui")
+                client.call("set_color", params)
+                client.close()
+            except Exception as error:
+                self._light_status = str(error).split(": ", 1)[-1]
+                self.lightingChanged.emit()
+        threading.Thread(target=work, daemon=True).start()
+
     # ----- test pads -------------------------------------------------------
     @Slot(int, str, bool, bool)
     def keyEvent(self, key, text, down, auto_repeat):
@@ -305,11 +461,13 @@ def main(screenshot=None):
         window = engine.rootObjects()[0]
         if os.environ.get("LOGIMAGIC_TAB"):
             window.setProperty("currentTab", int(os.environ["LOGIMAGIC_TAB"]))
+        if os.environ.get("LOGIMAGIC_DEVICE"):
+            backend.openDevice(os.environ["LOGIMAGIC_DEVICE"])
 
         def grab():
             window.grabWindow().save(screenshot)
             app.quit()
-        QTimer.singleShot(1500, grab)
+        QTimer.singleShot(int(os.environ.get('LOGIMAGIC_SHOT_MS', '1500')), grab)
     code = app.exec()
     backend.shutdown()
     return code

@@ -21,7 +21,7 @@ import socketserver
 import threading
 import time
 
-from . import buttons, hidpp, lighting, macros
+from . import buttons, hidpp, layouts, lighting, macros
 from .uinput import VirtualInput
 
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
@@ -97,6 +97,44 @@ class Service:
         self.button_thread = None
         self.button_stop = threading.Event()
         self.lock = threading.Lock()
+        self.light_locks = {name: threading.Lock() for name in DEVICES}
+        self.lighting_state = self._load_lighting()
+
+    # ----- lighting state ----------------------------------------------------
+    def _lighting_file(self):
+        return os.path.join(config_dir(), "lighting.json")
+
+    def _load_lighting(self):
+        try:
+            with open(self._lighting_file()) as f:
+                return json.load(f)
+        except (FileNotFoundError, ValueError):
+            return {}
+
+    def _save_lighting(self):
+        os.makedirs(config_dir(), exist_ok=True)
+        tmp = self._lighting_file() + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(self.lighting_state, f, indent=1)
+        os.replace(tmp, self._lighting_file())
+
+    def _open_light(self, name):
+        product, index = DEVICES[name]
+        nodes = hidpp.find_hidpp_node(product=product)
+        if not nodes:
+            raise LookupError(f"{name} is not connected")
+        return hidpp.Device(nodes[0], index, sw_id=LIGHTING_SW_ID)
+
+    def restore_lighting(self):
+        """Re-apply saved lighting, since devices forget it when they lose power."""
+        for name, state in self.lighting_state.items():
+            try:
+                if state.get("mode") == "freestyle" and state.get("frame"):
+                    self.set_keys({"device": name, "frame": state["frame"]}, "restore")
+                for zone, effect in state.get("zones", {}).items():
+                    self.set_color({"device": name, "zone": zone, **effect}, "restore")
+            except Exception as error:
+                self.log.add("error", where=f"restore {name}", message=str(error))
 
     # ----- state -------------------------------------------------------------
     def _macros(self):
@@ -238,11 +276,9 @@ class Service:
 
     def set_color(self, params, client):
         name = params["device"]
-        product, index = DEVICES[name]
-        with hidpp.Device(hidpp.find_hidpp_node(product=product)[0], index, sw_id=LIGHTING_SW_ID) as dev:
+        color, zone = params["color"], params.get("zone", "all")
+        with self.light_locks[name], self._open_light(name) as dev:
             light = lighting.Lighting(dev)
-            color = params["color"]
-            zone = params.get("zone", "all")
             if color == "off":
                 light.off(zone)
             elif color == "cycle":
@@ -251,7 +287,54 @@ class Service:
                 light.release_control()
             else:
                 light.fixed(lighting.parse_color(color), zone)
-        self.log.add("lighting", device=name, color=color, zone=params.get("zone", "all"), source=client)
+        if client != "restore":
+            state = self.lighting_state.setdefault(name, {})
+            state["mode"] = "preset"
+            effect = {k: params[k] for k in ("color", "period", "brightness") if k in params}
+            zones = state.setdefault("zones", {})
+            if zone == "all":
+                zones.clear()
+            zones[zone] = effect
+            self._save_lighting()
+        self.log.add("lighting", device=name, color=color, zone=zone, source=client)
+        return {"ok": True}
+
+    def get_lighting(self, params, client):
+        """Zones, effects, key layout and current key colours for the editor."""
+        name = params["device"]
+        result = {"device": name, "zones": [], "per_key": False, "layout": [], "frame": {},
+                  "state": self.lighting_state.get(name, {})}
+        with self.light_locks[name], self._open_light(name) as dev:
+            light = lighting.Lighting(dev)
+            result["zones"] = [{"zone": z, "name": n, "effects": sorted(e)} for z, n, e in light.zones()]
+            result["per_key"] = bool(light.key_feature or light.key_v2_feature)
+            if light.key_feature:
+                result["frame"] = {str(k): v.hex() for k, v in light.read_keys().items()}
+        if result["per_key"]:
+            result["layout"] = layouts.layout(name)
+            saved = result["state"].get("frame")
+            if saved and not result["frame"]:
+                result["frame"] = saved
+        return result
+
+    def set_keys(self, params, client):
+        """Set a whole per-key frame: {"device": ..., "frame": {"41": "ff0000", ...}}."""
+        name = params["device"]
+        frame = {int(k): lighting.parse_color(v) for k, v in params["frame"].items()}
+        with self.light_locks[name], self._open_light(name) as dev:
+            light = lighting.Lighting(dev)
+            if light.key_feature:
+                light.off("all")
+                current = light.read_keys()
+                current.update({k: v for k, v in frame.items() if k in current})
+                light.write_frame(current)
+            else:
+                light.keys(frame)
+        if client != "restore":
+            self.lighting_state[name] = {"mode": "freestyle",
+                                         "frame": {str(k): v.hex() for k, v in frame.items()}}
+            self._save_lighting()
+        self.log.add("lighting", device=name, color=f"{len(frame)} keys", zone="keys", source=client)
         return {"ok": True}
 
     METHODS = {
@@ -259,7 +342,7 @@ class Service:
         "list_macros": list_macros, "run_macro": run_macro, "send_click": send_click,
         "type_text": type_text, "start_bindings": start_bindings, "stop_bindings": stop_bindings,
         "events": events, "report_test_event": report_test_event, "clear_testpad": clear_testpad,
-        "set_color": set_color,
+        "set_color": set_color, "get_lighting": get_lighting, "set_keys": set_keys,
     }
 
     def call(self, method, params, client):
@@ -308,6 +391,7 @@ def serve(allow_input_s=0):
     finally:
         os.umask(old_umask)
     server.service = Service(allow_input_s)
+    threading.Thread(target=server.service.restore_lighting, daemon=True).start()
 
     def stop(*_):
         raise KeyboardInterrupt

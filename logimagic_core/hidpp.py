@@ -11,7 +11,7 @@ import select
 import time
 
 SHORT, LONG, VERY_LONG = 0x10, 0x11, 0x12
-SHORT_LEN, LONG_LEN = 7, 20
+SHORT_LEN, LONG_LEN, VERY_LONG_LEN = 7, 20, 64
 SW_ID = 0x0B  # distinct from G HUB (0xA) so replies are easy to tell apart
 
 ROOT = 0x0000
@@ -71,6 +71,10 @@ class Device:
         self.close()
 
     def _write(self, feature_index, function, params, long=False):
+        if len(params) > LONG_LEN - 4:
+            header = bytes([VERY_LONG, self.index, feature_index, (function << 4) | self.sw_id])
+            os.write(self.fd, (header + bytes(params)).ljust(VERY_LONG_LEN, b"\x00"))
+            return
         long = long or not self.short_reports or len(params) > SHORT_LEN - 4
         header = bytes([LONG if long else SHORT, self.index, feature_index, (function << 4) | self.sw_id])
         os.write(self.fd, (header + bytes(params)).ljust(LONG_LEN if long else SHORT_LEN, b"\x00"))

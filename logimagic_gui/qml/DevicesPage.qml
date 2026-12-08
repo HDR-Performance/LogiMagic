@@ -19,8 +19,17 @@ Item {
                 width: 340
                 height: 200
                 radius: page.theme.radius
-                color: page.theme.panel
+                color: openArea.containsMouse && modelData.connected ? page.theme.panelRaised : page.theme.panel
                 border.color: page.theme.line
+
+                MouseArea {
+                    id: openArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    enabled: card.modelData.connected
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: backend.openDevice(card.deviceId)
+                }
 
                 Column {
                     anchors.fill: parent
@@ -41,7 +50,7 @@ Item {
                         font.pixelSize: 13
                     }
                     Text {
-                        text: "Lighting"
+                        text: "Quick colour · click the card to customize"
                         color: page.theme.muted
                         font.family: page.theme.font
                         font.pixelSize: 12

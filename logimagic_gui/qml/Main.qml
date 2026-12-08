@@ -77,7 +77,7 @@ ApplicationWindow {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: window.currentTab = index
+                        onClicked: { window.currentTab = index; if (index === 0) backend.closeDevice() }
                     }
                 }
             }
@@ -107,7 +107,11 @@ ApplicationWindow {
         anchors.topMargin: 8
         currentIndex: window.currentTab
 
-        DevicesPage { theme: theme }
+        StackLayout {
+            currentIndex: backend.lightDevice === "" ? 0 : 1
+            DevicesPage { theme: theme }
+            DevicePage { theme: theme; onBack: backend.closeDevice() }
+        }
         MacroDev { theme: theme }
     }
 }
