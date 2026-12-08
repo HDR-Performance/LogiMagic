@@ -296,8 +296,8 @@ class Service:
             return {}
         return {str(k["usage"]): color for k in layouts.layout(name)}
 
-    def _reapply_8081(self, name, idle, reason, attempts=1):
-        """Repaint the saved frame, taking back per-key mode when the keyboard wakes."""
+    def _reapply_8081(self, name, idle, reason, attempts=1) -> bool:
+        """Repaint the saved frame and report whether the event was handled."""
         for attempt in range(attempts):
             try:
                 with self.lighting_write_lock:
@@ -312,7 +312,7 @@ class Service:
                                 zone="keys",
                                 source="keeper",
                             )
-                            return
+                            return True
                         animator.pause()
 
                     state = self.lighting_state.get(name, {})
@@ -322,11 +322,11 @@ class Service:
                     if name == "g515" and state.get("mode") == "preset" and effect.get("color") == "breathing":
                         if not idle:
                             self.set_color({"device": name, "zone": zone, **effect}, "restore")
-                        return
+                        return True
 
                     frame = self.desired_frame(name)
                     if not frame:
-                        return
+                        return True
                     colors = {int(key): bytes.fromhex(value) for key, value in frame.items()}
                     with self.light_locks[name], self._open_light(name) as dev:
                         light = lighting.Lighting(dev)
@@ -337,12 +337,13 @@ class Service:
                             # An active keyboard can select per-key mode again safely.
                             light._keys_8081(colors, None)
                 self.log.add("lighting", device=name, color=f"re-applied ({reason})", zone="keys", source="keeper")
-                return
+                return True
             except (OSError, LookupError, ValueError, hidpp.HidppError, lighting.LightingError) as error:
                 if attempt == attempts - 1:
                     self.log.add("error", where=f"keeper {name} {reason}", message=str(error))
                 elif self.keeper_stop.wait(0.25):
-                    return
+                    return False
+        return False
 
     def _keeper(self, name="g515"):
         """Process receiver events in order so a late idle repaint can't overwrite wake."""
@@ -356,6 +357,8 @@ class Service:
             try:
                 with hidpp.Device(nodes[0], index, sw_id=KEEPER_SW_ID) as dev:
                     rgb_index = None
+                    last_handled = None
+                    last_handled_at = float("-inf")
                     while not self.keeper_stop.is_set():
                         if rgb_index is None:
                             try:
@@ -374,9 +377,16 @@ class Service:
                             and data[4] in (0, 1)
                         ):
                             event = "wake" if data[4] else "idle"
+                            # Claiming control can emit the same event again immediately.
+                            if event == last_handled and time.monotonic() - last_handled_at < 0.25:
+                                continue
                             self.log.add("keeper", device=name, event=event)
-                            self._reapply_8081(name, not data[4], event, attempts=2 if data[4] else 1)
+                            last_handled = None
+                            if self._reapply_8081(name, not data[4], event, attempts=2 if data[4] else 1):
+                                last_handled = event
+                                last_handled_at = time.monotonic()
                         elif data[0] == hidpp.SHORT and data[2] == 0x41:
+                            last_handled = None
                             linked = not data[4] & 0x40
                             self.log.add("keeper", device=name, event="link up" if linked else "link down")
                             if not linked:

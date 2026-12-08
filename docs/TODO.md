@@ -58,8 +58,16 @@ Worked in order. Items 2-6 run in parallel on separate branches
       A live camera test of the software Breathing renderer showed repeated
       pulses at 4000 ms and after changing to 7000 ms. Its animation sink
       reported no errors. During the same test the service's independent idle
-      keeper logged two busy replies (`8081` function 7). Repeat under the
-      normal GUI controller and verify a complete idle/wake transition.
+      keeper logged busy replies (`8081` function 7).
+      A wider camera pass confirmed Fixed and Off after wake, native
+      Breathing at 4000 and 7000 ms, all four software animations, a two-color
+      Freestyle frame, and return to onboard lighting. An initial pass
+      overlapping idle notifications left the prior blue frame visible
+      during Off and native Breathing despite successful command replies.
+      The normal keeper dimmed and restored blue on a physical wake. After
+      the first successful idle repaint, an immediate repeat caused a busy
+      commit. The keeper now suppresses such repeats after success. Keep
+      the broader preset-during-idle and lights-off timing checks open.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 

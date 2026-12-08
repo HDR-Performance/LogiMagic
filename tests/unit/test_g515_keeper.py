@@ -150,6 +150,36 @@ class G515KeeperTest(unittest.TestCase):
             self.svc._keeper()
         self.assertEqual(events, ["idle", "wake"])
 
+    def test_keeper_skips_a_duplicate_only_after_success(self):
+        receiver = Mock()
+        idle = bytes.fromhex("11 01 09 10 00")
+        wake = bytes.fromhex("11 01 09 10 01")
+        receiver.notifications = [idle, idle, idle, wake, wake, idle]
+        receiver.feature_index.return_value = 9
+
+        def stop(_timeout):
+            self.svc.keeper_stop.set()
+            return None
+
+        receiver.read.side_effect = stop
+        repaint = Mock(side_effect=[False, True, True, True])
+        with (
+            patch.object(self.svc, "_reapply_8081", repaint),
+            patch.object(service.time, "monotonic", return_value=100.0),
+            patch.object(hidpp, "find_hidpp_node", return_value=["mock"]),
+            patch.object(hidpp, "Device", return_value=nullcontext(receiver)),
+        ):
+            self.svc._keeper()
+        self.assertEqual(
+            repaint.call_args_list,
+            [
+                call("g515", True, "idle", attempts=1),
+                call("g515", True, "idle", attempts=1),
+                call("g515", False, "wake", attempts=2),
+                call("g515", True, "idle", attempts=1),
+            ],
+        )
+
     def test_busy_animation_commit_retries_without_reuploading_ranges(self):
         device = Mock()
         device.feature_index.side_effect = {
