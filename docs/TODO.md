@@ -55,6 +55,11 @@ Worked in order. Items 2-6 run in parallel on separate branches
       before attempting that reproduction.
       The Breathing preset now uses the captured hardware command. Software
       playback keeps its phase when the period changes. Verify both visually.
+      A live camera test of the software Breathing renderer showed repeated
+      pulses at 4000 ms and after changing to 7000 ms. Its animation sink
+      reported no errors. During the same test the service's independent idle
+      keeper logged two busy replies (`8081` function 7). Repeat under the
+      normal GUI controller and verify a complete idle/wake transition.
 
 Blocked on captures from G HUB (need the device passed to the VM):
 
