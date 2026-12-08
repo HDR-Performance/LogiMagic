@@ -251,28 +251,69 @@ Logitech artwork.
 
 ## Macro model
 
-Taken from the user's `settings.db` (`data` table, a JSON blob).
+Read from the user's `settings.db` (`data` table, a JSON blob) after building
+four test macros in G HUB's editor on December 8, 2026.
 
-- Each macro is a "card" with `attribute: "MACRO_PLAYBACK"`, a `name`, and
-  `macro.type: "SEQUENCE"`. `onboardable: true` marks macros that can be
-  stored on the device.
-- `macro.sequence` holds one active mode:
+### Editor workflow
 
-  | Field | UI name | Behaviour |
-  | --- | --- | --- |
-  | `simpleSequence` | No repeat | Plays once on press |
-  | `heldSequence` (+ `useRepeatActions`) | Repeat while holding | Loops while held |
-  | `toggleSequence` | Toggle | Loops until pressed again |
-  | `pressSequence` / `releaseSequence` (`showUpDown`) | Sequence | Separate actions on press and on release |
+1. **Name:** a full-screen "Name this macro" prompt.
+2. **Type:** No Repeat, Repeat While Holding, Toggle or Sequence. The type
+   can be changed later from icons under the name.
+3. **Steps:** "Start now" or "+" opens the step menu:
+   - Record Keystrokes records keys and mouse clicks as down/up pairs.
+   - Text & Emojis: a text box with an emoji picker.
+   - Action: integrations (Overwolf, Streamlabs Desktop, Discord, OBS).
+   - Launch Application: a saved list of launchers, with "Create new".
+   - System: Mouse, Device, Audio, Editing, OS, Lighting, Media and G HUB
+     commands. The Mouse list has Primary, Secondary and Middle Click,
+     Back, Scroll Left/Right and DPI Up/Down.
+   - Delay.
+4. **Options:**
+   - "Use standard delays", 50 ms by default and editable. Adding a delay
+     step switches to recorded delays, where each recorded gap becomes an
+     editable millisecond field.
+   - "Show key down/key up" changes only the display.
+   - Macro colour.
+5. **Save / Reset.** Saved macros appear in Assignments → Macros. Drag one
+   onto a key or button to assign it.
 
-  The other fields are `defaultDelay` (ms) and `useDefaultDelay`.
-- Components are `{"mouse": {"button": {"hidUsage": "1", "isDown": true}}}`,
-  `{"delay": {"durationMs": 25}}`, `{"mouseMacro": {"action": "BUTTON",
-  "hidUsage": 1}}` (a full click), plus keyboard, text, launch and system
-  steps from the macro editor.
-- Assignments are per profile:
-  `{"slotId": "g502hero_g8_m1", "cardId": <card id>}`. The slot IDs match
-  `metadata.json` in the device depot.
+Sequence macros have three sections: On Press, While Holding and On
+Release.
+
+### Stored format
+
+Each macro is a "card" with `attribute: "MACRO_PLAYBACK"`, a `name`, and
+`macro.type: "SEQUENCE"`. Other types are not macros you build:
+`KEYSTROKE` cards are built-in shortcuts, and `ACTION` cards are
+integrations. `macro.sequence` contains:
+
+| Field | Meaning |
+| --- | --- |
+| `simpleSequence`, `heldSequence`, `toggleSequence` | Steps for No Repeat, Repeat While Holding and Toggle |
+| `pressSequence`, `heldSequence`, `releaseSequence` | Sequence type: on press, while holding, on release |
+| `useSimpleActions` / `useRepeatActions` / `useToggleActions` | The macro type. With no flag, it's a Sequence. |
+| `useDefaultDelay`, `defaultDelay` | Standard delays: `defaultDelay` ms between every action, including between repeats |
+| `showUpDown` | Display option only |
+
+`heldSequence` means "repeat while holding" or "while holding", depending
+on the flag, so importers must read the flag.
+
+Step components:
+
+```json
+{"keyboard": {"hidUsage": "11", "displayName": "H", "isDown": true}}
+{"keyboard": {"hidUsage": "11", "displayName": "H"}}
+{"delay": {"durationMs": 27}}
+{"textBlock": {"text": "there"}}
+{"mouseMacro": {"action": "BUTTON", "hidUsage": 1}, "name": "PRIMARY_CLICK", "type": "MOUSE"}
+{"mouse": {"button": {"hidUsage": "1", "isDown": true}}}
+```
+
+- `hidUsage` for keys is a decimal string holding the USB HID usage
+  (11 = `0x0B` = H). A missing `isDown` means release.
+- `mouseMacro` with `BUTTON` is a full click.
+- Assignments are per profile: `{"slotId": "g502hero_g8_m1", "cardId":
+  <card id>}`. For the G512, F1 shows as G1 in the library.
 
 The user's two macros:
 

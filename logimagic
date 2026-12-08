@@ -9,10 +9,14 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from logimagic_core import hidpp, lighting, macros  # noqa: E402
+import signal  # noqa: E402
+
+from logimagic_core import buttons, hidpp, lighting, macros  # noqa: E402
+from logimagic_core.uinput import VirtualInput  # noqa: E402
 
 CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "logimagic")
 MACROS_FILE = os.path.join(CONFIG_DIR, "macros.json")
+BINDINGS_FILE = os.path.join(CONFIG_DIR, "bindings.json")
 G502_PID = 0xC08B
 # name: (USB product ID of the HID++ node, device index behind it)
 DEVICES = {"g502": (0xC08B, 0xFF), "g512": (0xC33C, 0xFF), "g515": (0xC547, 0x01)}
@@ -123,37 +127,18 @@ def open_mouse():
 
 
 def spy(seconds):
-    """Enable G HUB-style host-mode button reporting and log raw events."""
-    with open_mouse() as dev:
-        onboard = dev.feature_index(hidpp.ONBOARD_PROFILES)
-        button_spy = dev.feature_index(hidpp.MOUSE_BUTTON_SPY)
-        if not onboard or not button_spy:
-            raise SystemExit("logimagic: this mouse lacks onboard profiles or button spy.")
-        mode = dev.request(onboard, 2)[0]
-        mapping = dev.request(button_spy, 3)[:16]
-        print(f"device {dev.path}: onboard mode {mode}, spy index {button_spy:#x}, "
-              f"mapping {mapping.hex(' ')}", file=sys.stderr)
+    """Turn on G HUB-style host-mode button reporting and log raw events."""
+    with open_mouse() as dev, buttons.ButtonSpy(dev) as spy:
+        print(f"device {dev.path}: {spy.button_count()} buttons. Press them now ({seconds} s). "
+              "Ctrl+C stops.", file=sys.stderr, flush=True)
+        end = time.monotonic() + seconds
         try:
-            if mode != 2:
-                dev.request(onboard, 1, b"\x02")
-            dev.request(button_spy, 1)
-            dev.request(button_spy, 4, bytes(range(1, 6)), long=True)
-            print(f"Press the mouse buttons now ({seconds} s). Ctrl+C stops.", file=sys.stderr)
-            end = time.monotonic() + seconds
             while time.monotonic() < end:
-                while dev.notifications:
-                    data = dev.notifications.pop(0)
-                    print(f"{time.time():.3f} {data[:20].hex(' ')}", flush=True)
-                data = dev.read(0.2)
-                if data and data[3] & 0x0F == 0:
-                    print(f"{time.time():.3f} {data[:20].hex(' ')}", flush=True)
+                for button, pressed in spy.changes():
+                    print(f"{time.time():.3f} G{button} {'down' if pressed else 'up'}", flush=True)
         except KeyboardInterrupt:
             pass
-        finally:
-            dev.request(button_spy, 2)
-            if mode != 2:
-                dev.request(onboard, 1, bytes([mode]))
-            print("button spy stopped, mouse restored", file=sys.stderr)
+    print("button spy stopped, mouse restored", file=sys.stderr)
     return 0
 
 
@@ -255,7 +240,68 @@ def macro_test(name, hold_ms):
     player.press()
     time.sleep(hold_ms / 1000)
     player.release()
+    if macro["mode"] == "once":
+        player.wait()  # a No Repeat macro plays to the end after release
     player.stop()
+    return 0
+
+
+def read_bindings():
+    try:
+        with open(BINDINGS_FILE) as f:
+            return json.load(f).get("g502", {})
+    except FileNotFoundError:
+        return {}
+
+
+def bind(button, macro_name):
+    button = button.upper()
+    if not button.startswith("G") or not button[1:].isdigit() or not 1 <= int(button[1:]) <= 11:
+        raise SystemExit("logimagic: buttons are G1 to G11")
+    if button in ("G1", "G2"):
+        raise SystemExit("logimagic: binding the left or right button could lock you out of your mouse")
+    bindings = read_bindings()
+    if macro_name == "none":
+        bindings.pop(button, None)
+    else:
+        if not any(m["name"] == macro_name for m in read_macros()):
+            raise SystemExit(f"logimagic: no macro named {macro_name!r}")
+        bindings[button] = macro_name
+    os.makedirs(CONFIG_DIR, exist_ok=True)
+    with open(BINDINGS_FILE, "w") as f:
+        json.dump({"g502": bindings}, f, indent=2)
+    print(json.dumps(bindings, indent=2))
+    return 0
+
+
+def run(dry_run, seconds):
+    """Play bound macros when their G502 buttons are pressed."""
+    bindings = read_bindings()
+    library = {m["name"]: m for m in read_macros()}
+    if not bindings:
+        raise SystemExit("logimagic: nothing bound. Try: logimagic bind G8 \"Rapid Fire\"")
+    stop = []
+    signal.signal(signal.SIGTERM, lambda *_: stop.append(True))
+    output = PrintOutput() if dry_run else VirtualInput()
+    players = {int(b[1:]): macros.Player(library[name], output) for b, name in bindings.items()}
+    try:
+        with open_mouse() as dev, buttons.ButtonSpy(dev) as spy:
+            print(f"running: {', '.join(f'{b} -> {n}' for b, n in bindings.items())}"
+                  f"{' (dry run)' if dry_run else ''}. Ctrl+C stops.", file=sys.stderr, flush=True)
+            end = time.monotonic() + seconds if seconds else None
+            while not stop and (end is None or time.monotonic() < end):
+                for button, pressed in spy.changes():
+                    if button in players:
+                        print(f"G{button} {'pressed' if pressed else 'released'}", file=sys.stderr, flush=True)
+                        (players[button].press if pressed else players[button].release)()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for player in players.values():
+            player.stop()
+        if not dry_run:
+            output.close()
+        print("stopped, mouse restored", file=sys.stderr)
     return 0
 
 
@@ -277,6 +323,12 @@ def main():
     p.add_argument("device", choices=["g512", "g515"])
     p.add_argument("keys", nargs="+", metavar="KEYS=RRGGBB")
     p.add_argument("--base", help="colour for every other key")
+    p = commands.add_parser("bind", help="bind a macro to a G502 button (G3-G11), or none")
+    p.add_argument("button")
+    p.add_argument("macro")
+    p = commands.add_parser("run", help="play bound macros when their buttons are pressed")
+    p.add_argument("--dry-run", action="store_true", help="print macro output instead of clicking")
+    p.add_argument("--seconds", type=float, default=0, help="stop after this long (0 = until Ctrl+C)")
     m = commands.add_parser("macro", help="manage macros").add_subparsers(dest="action", required=True)
     p = m.add_parser("import", help="import macros from a G HUB settings JSON export")
     p.add_argument("path")
@@ -292,9 +344,17 @@ def main():
             return set_color(args)
         if args.command == "keys":
             return set_keys(args)
+        if args.command == "run":
+            return run(args.dry_run, args.seconds)
+        if args.command == "spy":
+            return spy(args.seconds)
     except (lighting.LightingError, hidpp.HidppError) as error:
         print(f"logimagic: {error}", file=sys.stderr)
         return 1
+    if args.command == "bind":
+        return bind(args.button, args.macro)
+    if args.command == "run":
+        return run(args.dry_run, args.seconds)
     if args.command == "spy":
         return spy(args.seconds)
     if args.command == "macro":

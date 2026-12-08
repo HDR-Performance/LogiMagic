@@ -9,13 +9,15 @@ Modes:
     once     play the steps once per press        (G HUB "No repeat")
     held     loop the steps while the trigger is held (G HUB "Repeat while holding")
     toggle   loop until the trigger is pressed again  (G HUB "Toggle")
-    sequence play "press" steps on press and "release" steps on release
+    sequence play "press" steps on press, loop "hold" steps while held, and
+             play "release" steps on release (G HUB "Sequence")
 
 Steps:
     {"click": B}            mouse button B down and up (1 = primary)
     {"button": B, "down": true|false}
     {"key": K, "down": true|false}   Linux key code (KEY_A = 30)
     {"tap": K}              key down and up
+    {"text": "hello"}       type text (US layout)
     {"delay": ms}
 """
 import json
@@ -41,6 +43,24 @@ HID_TO_LINUX = {
 }
 
 
+# Characters a US keyboard can type: char → (Linux key code, needs shift).
+TEXT_KEYS = {
+    **{chr(ord("a") + i): (code, False) for i, code in enumerate(
+        [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44])},
+    **{str((i + 1) % 10): (2 + i, False) for i in range(10)},
+    " ": (57, False), "\n": (28, False), "\t": (15, False), "-": (12, False), "=": (13, False),
+    "[": (26, False), "]": (27, False), "\\": (43, False), ";": (39, False), "'": (40, False),
+    "`": (41, False), ",": (51, False), ".": (52, False), "/": (53, False),
+    "!": (2, True), "@": (3, True), "#": (4, True), "$": (5, True), "%": (6, True), "^": (7, True),
+    "&": (8, True), "*": (9, True), "(": (10, True), ")": (11, True), "_": (12, True), "+": (13, True),
+    "{": (26, True), "}": (27, True), "|": (43, True), ":": (39, True), '"': (40, True),
+    "~": (41, True), "<": (51, True), ">": (52, True), "?": (53, True),
+}
+TEXT_KEYS.update({c.upper(): (code, True) for c, (code, _) in list(TEXT_KEYS.items()) if c.isalpha()})
+KEY_LEFTSHIFT = 42
+STEP_KINDS = ("click", "button", "key", "tap", "text", "delay")
+
+
 class MacroError(ValueError):
     pass
 
@@ -48,12 +68,15 @@ class MacroError(ValueError):
 def validate(macro):
     if macro.get("mode") not in MODES:
         raise MacroError(f"{macro.get('name')}: mode must be one of {MODES}")
-    lists = ("press", "release") if macro["mode"] == "sequence" else ("steps",)
+    lists = ("press", "hold", "release") if macro["mode"] == "sequence" else ("steps",)
     for name in lists:
         for step in macro.get(name, []):
-            if not any(k in step for k in ("click", "button", "key", "tap", "delay")):
+            if not any(k in step for k in STEP_KINDS):
                 raise MacroError(f"{macro.get('name')}: unknown step {step}")
-    if macro["mode"] in ("held", "toggle") and not any("delay" in s for s in macro["steps"]):
+            if "text" in step and any(c not in TEXT_KEYS for c in step["text"]):
+                raise MacroError(f"{macro.get('name')}: can't type {step['text']!r} yet")
+    loops = macro["steps"] if macro["mode"] in ("held", "toggle") else macro.get("hold", [])
+    if loops and not any("delay" in s for s in loops):
         raise MacroError(f"{macro['name']}: a looping macro needs at least one delay")
     return macro
 
@@ -76,6 +99,8 @@ def from_ghub_card(card):
             elif "mouse" in c and "button" in c["mouse"]:
                 b = c["mouse"]["button"]
                 steps.append({"button": int(b["hidUsage"]), "down": bool(b.get("isDown"))})
+            elif "textBlock" in c:
+                steps.append({"text": c["textBlock"].get("text", "")})
             elif "keyboard" in c:
                 k = c["keyboard"].get("key", c["keyboard"])
                 usage = int(k.get("hidUsage", 0))
@@ -86,15 +111,29 @@ def from_ghub_card(card):
                 raise MacroError(f"{card['name']}: unsupported step {list(c)}")
         return steps
 
-    for field, mode in mode_for.items():
-        comps = seq.get(field, {}).get("components")
-        if comps:
-            return validate({"name": card["name"], "mode": mode, "steps": convert(comps)})
-    press = seq.get("pressSequence", {}).get("components")
-    release = seq.get("releaseSequence", {}).get("components")
-    if press or release:
-        return validate({"name": card["name"], "mode": "sequence",
-                         "press": convert(press or []), "release": convert(release or [])})
+    def section(field):
+        steps = convert(seq.get(field, {}).get("components", []))
+        if seq.get("useDefaultDelay") and steps:
+            # Standard delays: every gap between actions is defaultDelay, with
+            # stored delays replaced rather than added to.
+            actions = [step for step in steps if "delay" not in step]
+            steps = [part for step in actions for part in (step, {"delay": default})]
+        return steps
+
+    # The mode is chosen by a flag; heldSequence is shared by "repeat while
+    # holding" and the Sequence type's "while holding" section.
+    for flag, field, mode in (("useSimpleActions", "simpleSequence", "once"),
+                              ("useRepeatActions", "heldSequence", "held"),
+                              ("useToggleActions", "toggleSequence", "toggle")):
+        if seq.get(flag):
+            return validate({"name": card["name"], "mode": mode, "steps": section(field)})
+    parts = {name: section(field) for name, field in
+             (("press", "pressSequence"), ("hold", "heldSequence"), ("release", "releaseSequence"))}
+    if any(parts.values()):
+        return validate({"name": card["name"], "mode": "sequence", **parts})
+    for field, mode in mode_for.items():  # older cards without a flag
+        if seq.get(field, {}).get("components"):
+            return validate({"name": card["name"], "mode": mode, "steps": section(field)})
     raise MacroError(f"{card['name']}: empty macro")
 
 
@@ -128,6 +167,15 @@ class Player:
         elif "tap" in step:
             self.output.emit(step["tap"], 1)
             self.output.emit(step["tap"], 0)
+        elif "text" in step:
+            for char in step["text"]:
+                code, shift = TEXT_KEYS[char]
+                if shift:
+                    self.output.emit(KEY_LEFTSHIFT, 1)
+                self.output.emit(code, 1)
+                self.output.emit(code, 0)
+                if shift:
+                    self.output.emit(KEY_LEFTSHIFT, 0)
         elif "key" in step:
             self.output.emit(step["key"], 1 if step["down"] else 0)
             (self._held.add if step["down"] else self._held.discard)(step["key"])
@@ -137,9 +185,9 @@ class Player:
             self.output.emit(code, 0)
         self._held.clear()
 
-    def _loop(self):
+    def _loop(self, steps=None):
         while not self._stop.is_set():
-            self._run(self.macro["steps"])
+            self._run(steps if steps is not None else self.macro["steps"])
         self._release_all()
 
     def _start(self, target):
@@ -166,15 +214,27 @@ class Player:
                 self._start(self._loop)
         elif mode == "toggle":
             self._halt() if self.running() else self._start(self._loop)
-        elif mode == "sequence":
-            self._run(self.macro["press"])
+        elif mode == "sequence" and not self.running():
+            def press_then_hold():
+                self._run(self.macro.get("press", []))
+                if self.macro.get("hold"):
+                    self._loop(self.macro["hold"])
+            self._start(press_then_hold)
 
     def release(self):
         mode = self.macro["mode"]
         if mode == "held":
             self._halt()
         elif mode == "sequence":
-            self._run(self.macro["release"])
+            self._halt()
+            self._stop.clear()
+            self._run(self.macro.get("release", []))
+            self._release_all()
+
+    def wait(self):
+        """Block until a running one-shot macro has finished."""
+        if self._thread:
+            self._thread.join()
 
     def stop(self):
         self._halt()

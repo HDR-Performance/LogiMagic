@@ -57,9 +57,10 @@ same way G HUB plays them in host mode. It uses only the Python standard
 library. Your desktop user needs write access to `/dev/uinput` and to the
 mouse's `hidraw` node; on Omarchy both are granted to the logged-in user.
 
-Macros live in `~/.config/logimagic/macros.json`. They follow G HUB's modes:
-`once`, `held` (repeat while held), `toggle` and `sequence`
-(press/release). See `logimagic_core/macros.py` for the step format.
+Macros live in `~/.config/logimagic/macros.json`. They follow G HUB's types:
+`once` (No Repeat), `held` (Repeat While Holding), `toggle`, and `sequence`
+(on press, while holding, on release). Steps are clicks, mouse buttons, keys,
+typed text and delays. See `logimagic_core/macros.py` for the format.
 
 ```sh
 ./logimagic macro import settings.json     # G HUB settings JSON (from settings.db)
@@ -71,15 +72,18 @@ Smoke check: importing a G HUB "Rapid Fire" macro (click, 25 ms, repeat while
 held) and running `macro test "Rapid Fire" --hold-ms 1000` prints 40 button
 downs.
 
-Binding a macro to a mouse button is not finished. It needs the format of
-the G502's host-mode button events, which this command logs:
+Bind a macro to a G502 button (G3 to G11) and run it:
 
 ```sh
-./logimagic spy --seconds 40
+./logimagic bind G8 Kettle
+./logimagic run --dry-run      # print what would be sent
+./logimagic run                # play macros through the virtual device
+./logimagic spy --seconds 40   # log raw button presses
 ```
 
-It puts the G502 in host mode with button reporting on, just as G HUB does,
-prints each HID++ event, and restores the previous state when it exits.
+`run` turns on the G502's host-mode button reporting, as G HUB does, and
+restores it when it exits. Only one LogiMagic process can use the buttons
+at a time.
 
 ## License
 
