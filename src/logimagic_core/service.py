@@ -1053,6 +1053,8 @@ class Service:
             animator = self.animators.get(name)
             if name == "g515" and animator:
                 animator.update(animations.Animation(spec, layouts.layout(name)))
+                if client != "restore" and animator.paused:
+                    animator.resume(select=True)
             else:
                 self._stop_animation(name)
                 self._start_animation(name, spec)

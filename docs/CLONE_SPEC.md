@@ -30,7 +30,7 @@ Evidence key:
 | M5 | Assignments for G1–G11 on base layer | DB `inputSupport`; CAP 8110 | PASS: Assignments page with callouts (View 1 and 2); runs at service start |
 | M6 | G-Shift layer (`LAYER_G`) | DB `supportedLayers` | PARTIAL: held layer with separate assignments, tested with simulated button events. Native G1–G5 clicks still reach the OS |
 | M7 | Assignment kinds: commands, keys, actions, macros, system (mouse clicks, DPI up/down/cycle/shift, media, audio, OS) | UI library tabs; CFG `KEYSTROKE` cards | PARTIAL: Commands, Keys, Macros and System (mouse, DPI, media, audio, OS) implemented and checked with simulated events. App integrations and native-click suppression remain open |
-| M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | PARTIAL: switch in device settings; mode read verified, switching not tried on the device |
+| M8 | Onboard memory mode on/off | DB `onboardProfiles`; CAP 8100 fn1 | PASS: switch in device settings; on-board (1) and host (2) set and read back on the device through the service, which restarts the button bindings on return to host mode |
 | M9 | Macros: No Repeat, Repeat While Holding, Toggle, Sequence (press/hold/release), standard or recorded delays | CFG; UI | PASS: engine replays G HUB timings (`macro test`) |
 | M10 | Macro editor (name → type → record keys, text, delay, system, launch) | UI | PARTIAL: editor and library support the four playback types, key and mouse recording, text, delays, mouse clicks, app launches, editing and deletion. System and commands adds editing, navigation, media, audio, display and desktop shortcuts; selection, save and dry-run playback exercised. Third-party actions and device-specific System steps remain open |
 
@@ -41,7 +41,7 @@ Evidence key:
 | K1 | Per-key Freestyle with brush/select, colour picker, quick groups, colours on device | UI; CAP 8080 | PASS: editor writes and reads back all 111 keys |
 | K2 | Zone effects: Off, Fixed, Cycle, Color Wave, Breathing, Ripple | DB zone `supportedEffects`; CAP 8070 | PARTIAL: Off, Fixed, Cycle and Breathing work. Color Wave and Ripple defaults use the captured G HUB requests; custom effect parameters remain open |
 | K3 | Per-key Fixed persists on the device | DB `persistence.perKeyFixed` | PARTIAL: the service re-applies on start |
-| K4 | FN key inversion | DB `fnInversion`; UI settings | PARTIAL: 40A2 state read; switch built, setting not tried on the device |
+| K4 | FN key inversion | DB `fnInversion`; UI settings | PASS: 40A2 set on and off through the service and read back on the device |
 | K5 | F1–F12 as G1–G12 assignments, base and G-Shift layers | DB `reportHidControls`, `inputSupport`; CAP 1BC0 | PARTIAL: Default-layer commands, key chords, macros and Disable. Press and release capture replay and offscreen checks passed. Live playback, overlapping keys and G-Shift remain open |
 | K6 | Game Mode: disabled-key set | UI; CAP 4522 | PASS: Game Mode section, keys clicked on the keyboard, legend, Restore default settings (Windows keys); list written with 4522 fn3 + fn1, saved and re-sent at start; MCP tools. The keyboard can't report or switch Game Mode on/off, so that stays on its key |
 | K7 | On-board lighting effect when G HUB isn't running | UI settings; CAP 8070 | PARTIAL: startup effect can be toggled in Settings. Write and readback verified on hardware. Selecting a stored effect and observing startup playback remain open |

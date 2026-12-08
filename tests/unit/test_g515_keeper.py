@@ -116,6 +116,20 @@ class G515KeeperTest(unittest.TestCase):
         stop.assert_not_called()
         start.assert_not_called()
 
+    def test_gui_start_resumes_a_paused_g515_animation(self):
+        keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
+        original = animations.Animation(animations.normalize({"effect": "breathing"}), keys)
+        sink = Mock()
+        animator = animations.Animator(original, sink, fps=12)
+        animator.pause()
+        self.svc.animators["g515"] = animator
+
+        self.svc.set_effect({"device": "g515", "effect": "breathing", "period": 46400}, "gui")
+
+        self.assertEqual(animator.animation.spec["period"], 46400)
+        self.assertFalse(animator.paused)
+        sink.reset.assert_called_once_with(True)
+
     def test_starlight_speed_change_preserves_active_stars(self):
         keys = [{"usage": 4, "x": 0, "y": 0, "w": 1, "h": 1}]
         original = animations.Animation(animations.normalize({"effect": "starlight", "period": 1000}), keys)
