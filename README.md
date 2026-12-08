@@ -50,7 +50,7 @@ Settings are not saved to the device's memory and reset when it loses power.
 Smoke check: `./logimagic keys g512 esc=ff0000`, then `./logimagic lighting
 g512` reports `"0x29": "ff0000"` and the other keys unchanged.
 
-## Macros (in progress)
+## Macros
 
 LogiMagic plays macros through a virtual input device (`/dev/uinput`), the
 same way G HUB plays them in host mode. It uses only the Python standard
@@ -112,6 +112,11 @@ open.
     (paint brush or select per key, quick groups, colours on device).
   - **Settings** (gear at the bottom): firmware, battery, report rate, FN
     inversion (G512), on-board memory mode and start-up behaviour (G502).
+- **Macros:** create, edit, duplicate or delete macros. Choose a playback
+  type and add keystrokes, mouse clicks, text, delays or an application
+  launch. Recording captures keys and clicks inside the editor. Use a
+  standard delay or keep the recorded timings. Use **Create macro** in
+  G502 Assignments to open the editor from the device.
 - **Macro Dev:** the test bench.
   - The **Test input** switch (see below).
   - **Mouse buttons:** start or stop the G502 assignments.
@@ -168,7 +173,8 @@ claude mcp add logimagic -- /path/to/logimagic mcp
 
 Tools: `status`, `device_info`, `get_lighting`, `set_color`, `set_keys`,
 `get_assignments`, `assign`, `set_dpi_levels`, `set_dpi`, `set_report_rate`,
-`set_fn_inversion`, `list_macros`, `run_macro`, `type_text`, `send_click`,
+`set_fn_inversion`, `list_macros`, `save_macro`, `delete_macro`, `run_macro`,
+`type_text`, `send_click`,
 `get_events`, `start_bindings`, `stop_bindings`, `get_settings` and
 `list_clients`.
 

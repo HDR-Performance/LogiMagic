@@ -20,7 +20,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.insert(0, ROOT)
-from logimagic_core import layouts, mcp_server, service  # noqa: E402
+from logimagic_core import layouts, macro_editor, macros, mcp_server, service  # noqa: E402
 
 QML_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "qml")
 MOUSE_NAMES = {1: "Left", 2: "Right", 4: "Middle", 8: "Back", 16: "Forward"}
@@ -72,6 +72,8 @@ class Backend(QObject):
     settingsChanged = Signal()
     mcpTestChanged = Signal()
     _done = Signal(str, "QVariant")
+    editorChanged = Signal()
+    macroEditorRequested = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -99,6 +101,8 @@ class Backend(QObject):
         self._settings = {}
         self._clients = []
         self._mcp_test = ""
+        self._edit = None
+        self._edit_error = ""
         threading.Thread(target=self._frame_writer, daemon=True).start()
         self.client = self._connect()
         self.refresh_status()
@@ -633,6 +637,215 @@ class Backend(QObject):
             subprocess.run(["systemctl", "--user", "disable", "logimagic.service"])
         self.settingsChanged.emit()
 
+    # ===== macro editor (G HUB's workflow; logic in macro_editor) ==========
+    def _editor_call(self, method, params):
+        """Call the service and return (result, error message)."""
+        if self.client is None:
+            return None, "The LogiMagic service is not running"
+        with self._lock:
+            try:
+                return self.client.call(method, params), ""
+            except RuntimeError as error:
+                return None, str(error).split(": ", 1)[-1]
+            except OSError:
+                self.client = None
+                self.changed.emit()
+                return None, "Lost the connection to the service"
+
+    def _edit_do(self, action):
+        """Run an edit and show its error, if any, in the editor."""
+        if self._edit is None:
+            return False
+        try:
+            action()
+            self._edit_error = ""
+            ok = True
+        except (macros.MacroError, ValueError, TypeError) as error:
+            self._edit_error = str(error)
+            ok = False
+        self.editorChanged.emit()
+        return ok
+
+    @Property("QVariantMap", notify=editorChanged)
+    def macroEditor(self):
+        e = self._edit
+        if e is None:
+            return {"open": False, "error": self._edit_error}
+        return {"open": True, "name": e.name, "oldName": e.old_name, "isNew": not e.old_name,
+                "mode": e.mode, "standard": e.standard, "standardMs": e.standard_ms,
+                "showUpDown": e.show_updown, "sections": e.sections(), "recording": e.recording,
+                "dirty": e.dirty(), "error": self._edit_error}
+
+    @Slot(str)
+    def showMacroEditor(self, name):
+        """Open the full-page editor: a macro by name, "" for the library, "+new" to create one."""
+        self.macroEditorRequested.emit(name)
+
+    @Slot(str, result=str)
+    def macroNameProblem(self, name):
+        name = name.strip()
+        if not name:
+            return "Type a name"
+        if len(name) > macros.MAX_NAME:
+            return f"Use at most {macros.MAX_NAME} characters"
+        if any(m["name"] == name for m in self._macros) and (self._edit is None or name != self._edit.old_name):
+            return "A macro with this name already exists"
+        return ""
+
+    @Slot(str, str)
+    def editNew(self, name, mode):
+        self._edit = macro_editor.EditSession(name=name.strip(), mode=mode)
+        self._edit_error = ""
+        self.editorChanged.emit()
+
+    @Slot(str)
+    def editOpen(self, name):
+        macro = next((m for m in self._macros if m["name"] == name), None)
+        self._edit = macro_editor.EditSession(macro) if macro else None
+        self._edit_error = "" if macro else f"No macro named {name!r}"
+        self.editorChanged.emit()
+
+    @Slot()
+    def editClose(self):
+        self._edit = None
+        self._edit_error = ""
+        self.editorChanged.emit()
+
+    @Slot(str)
+    def editSetName(self, name):
+        self._edit_do(lambda: setattr(self._edit, "name", name))
+
+    @Slot(str)
+    def editSetMode(self, mode):
+        self._edit_do(lambda: self._edit.set_mode(mode))
+
+    @Slot(str, str, result=bool)
+    def editAddText(self, section, text):
+        return self._edit_do(lambda: self._edit.add_text(section, text))
+
+    @Slot(str, int, result=bool)
+    def editAddDelay(self, section, ms):
+        return self._edit_do(lambda: self._edit.add(section, {"delay": ms}))
+
+    @Slot(str, int, str, result=bool)
+    def editAddMouse(self, section, button, action):
+        step = {"click": button} if action == "click" else {"button": button, "down": action == "down"}
+        return self._edit_do(lambda: self._edit.add(section, step))
+
+    @Slot(str, str, result=bool)
+    def editAddLaunch(self, section, command):
+        return self._edit_do(lambda: self._edit.add_launch(section, command))
+
+    @Slot(str, int, int)
+    def editMove(self, section, row, to):
+        self._edit_do(lambda: self._edit.move(section, row, to))
+
+    @Slot(str, int)
+    def editDelete(self, section, row):
+        self._edit_do(lambda: self._edit.delete(section, row))
+
+    @Slot(str, int, int)
+    def editSetDelay(self, section, index, ms):
+        self._edit_do(lambda: self._edit.set_delay(section, index, ms))
+
+    @Slot(bool, int)
+    def editSetStandard(self, on, ms):
+        self._edit_do(lambda: self._edit.set_standard(on, ms))
+
+    @Slot(bool)
+    def editShowUpDown(self, on):
+        self._edit_do(lambda: setattr(self._edit, "show_updown", bool(on)))
+
+    @Slot(str, result=str)
+    def textProblem(self, text):
+        bad = macros.untypable(text)
+        return ("Can't type " + " ".join(bad) + " yet: the virtual keyboard types US keyboard characters "
+                "(no emoji or accents).") if bad else ""
+
+    # Recording: the capture area in the editor sends every key and click here.
+    @Slot(str)
+    def editRecordStart(self, section):
+        self._edit_do(lambda: self._edit.record_start(section))
+
+    @Slot()
+    def editRecordStop(self):
+        self._edit_do(lambda: self._edit.record_stop())
+
+    @Slot(int, int, str, bool, bool)
+    def recordKey(self, key, scan_code, text, down, auto_repeat):
+        if self._edit is None or not self._edit.recording or auto_repeat:
+            return
+        code = macro_editor.linux_key(key, scan_code, text, QGuiApplication.platformName())
+        if code:
+            self._edit_do(lambda: self._edit.record({"key": code, "down": down}, time.monotonic() * 1000))
+
+    @Slot(int, bool)
+    def recordMouse(self, qt_button, down):
+        button = macro_editor.QT_BUTTONS.get(qt_button)
+        if self._edit is None or not self._edit.recording or button is None:
+            return
+        self._edit_do(lambda: self._edit.record({"button": button, "down": down}, time.monotonic() * 1000))
+
+    @Slot(result=bool)
+    def editSave(self):
+        if self._edit is None:
+            return False
+        e = self._edit
+        e.record_stop()
+        params = {"macro": e.macro()}
+        if e.old_name:
+            params["old_name"] = e.old_name
+        result, error = self._editor_call("save_macro", params)
+        if error:
+            self._edit_error = error
+        else:
+            e.saved()
+            self._edit_error = ""
+            self.refresh_macros()
+            self._load_assignments()
+        self.editorChanged.emit()
+        return not error
+
+    @Slot()
+    def editReset(self):
+        if self._edit is not None and self._edit.old_name:
+            self.editOpen(self._edit.old_name)
+        elif self._edit is not None:
+            self.editNew(self._edit.name, self._edit.mode)
+
+    @Slot(str, result=str)
+    def macroDuplicate(self, name):
+        """Save a copy as "<name> copy" and return the copy's name ("" on error)."""
+        macro = next((m for m in self._macros if m["name"] == name), None)
+        if macro is None:
+            return ""
+        names = {m["name"] for m in self._macros}
+        suffix = " copy"
+        copy_name = name[:macros.MAX_NAME - len(suffix)] + suffix
+        n = 2
+        while copy_name in names:
+            suffix = f" copy {n}"
+            copy_name = name[:macros.MAX_NAME - len(suffix)] + suffix
+            n += 1
+        _, error = self._editor_call("save_macro", {"macro": {**macro, "name": copy_name}})
+        self._edit_error = error
+        self.refresh_macros()
+        self.editorChanged.emit()
+        return "" if error else copy_name
+
+    @Slot(str, result=bool)
+    def macroDelete(self, name):
+        _, error = self._editor_call("delete_macro", {"name": name})
+        self._edit_error = error
+        if not error:
+            if self._edit is not None and self._edit.old_name == name:
+                self._edit = None
+            self.refresh_macros()
+            self._load_assignments()
+        self.editorChanged.emit()
+        return not error
+    # ===== end macro editor ===============================================
+
     # ----- test pads -------------------------------------------------------
     @Slot(int, str, bool, bool)
     def keyEvent(self, key, text, down, auto_repeat):
@@ -708,6 +921,15 @@ def main(screenshot=None):
             from PySide6.QtCore import QMetaObject, Q_ARG
             QMetaObject.invokeMethod(window, "openDevice", Q_ARG("QVariant", os.environ["LOGIMAGIC_DEVICE"]),
                                      Q_ARG("QVariant", os.environ.get("LOGIMAGIC_SECTION", "")))
+
+        if os.environ.get("LOGIMAGIC_MACRO") is not None:
+            # "" library, "+new" name prompt, "+type" type choice, or a macro name;
+            # LOGIMAGIC_MACRO_RECORD=1 starts recording into its first section.
+            def open_editor():
+                backend.showMacroEditor(os.environ["LOGIMAGIC_MACRO"])
+                if os.environ.get("LOGIMAGIC_MACRO_RECORD") and backend._edit is not None:
+                    backend.editRecordStart(backend._edit.section_keys()[0])
+            QTimer.singleShot(800, open_editor)
 
         def grab():
             window.grabWindow().save(screenshot)

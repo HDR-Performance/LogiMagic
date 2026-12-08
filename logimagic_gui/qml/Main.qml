@@ -14,8 +14,9 @@ ApplicationWindow {
     title: "LogiMagic"
     color: Theme.background
 
-    // "home" | "device" | "macrodev" | "settings"
+    // "home" | "device" | "macrodev" | "settings" | "macros"
     property string page: "home"
+    property string macroReturn: "home"     // where Esc goes from the macro editor
     property int currentTab: 0          // kept for LOGIMAGIC_TAB screenshots
     onCurrentTabChanged: page = currentTab === 1 ? "macrodev" : "home"
 
@@ -25,14 +26,25 @@ ApplicationWindow {
         page = "device"
     }
     function goBack() {
+        if (page === "macros") {
+            backend.editClose()
+            page = macroReturn
+            return
+        }
         if (page === "device") backend.closeDevice()
         page = "home"
     }
 
-    Shortcut { sequence: "Esc"; enabled: window.page !== "home"; onActivated: window.goBack() }
+    // While the macro editor records, Esc is a key to record, not "back".
+    Shortcut { sequence: "Esc"; enabled: window.page !== "home" && !backend.macroEditor.recording; onActivated: if (window.page === "macros") macroEditor.goBack(); else window.goBack() }
     Connections {
         target: backend
-        function onLightingChanged() { if (backend.lightDevice !== "" && window.page !== "device") window.page = "device" }
+        function onLightingChanged() { if (backend.lightDevice !== "" && window.page !== "device" && window.page !== "macros") window.page = "device" }
+        function onMacroEditorRequested(name) {
+            if (window.page !== "macros") window.macroReturn = window.page
+            window.page = "macros"
+            macroEditor.open(name)
+        }
     }
 
     component NavItem: Item {
@@ -86,8 +98,9 @@ ApplicationWindow {
                     color: Theme.text; font.family: Theme.font; font.pixelSize: 18; font.weight: Font.DemiBold
                 }
             }
-            NavItem { label: "Devices"; active: window.page === "home" || window.page === "device"; onClicked: window.goBack() }
-            NavItem { label: "Macro Dev"; active: window.page === "macrodev"; onClicked: { backend.closeDevice(); window.page = "macrodev" } }
+            NavItem { label: "Devices"; active: window.page === "home" || window.page === "device"; onClicked: { backend.editClose(); backend.closeDevice(); window.page = "home" } }
+            NavItem { label: "Macros"; active: window.page === "macros"; onClicked: if (window.page !== "macros") backend.showMacroEditor("") }
+            NavItem { label: "Macro Dev"; active: window.page === "macrodev"; onClicked: { backend.editClose(); backend.closeDevice(); window.page = "macrodev" } }
 
             Item { Layout.fillWidth: true }
 
@@ -109,14 +122,14 @@ ApplicationWindow {
                 icon: "settings"
                 tip: "Settings"
                 active: window.page === "settings"
-                onClicked: { backend.closeDevice(); window.page = "settings" }
+                onClicked: { backend.editClose(); backend.closeDevice(); window.page = "settings" }
             }
         }
     }
 
     StackLayout {
         anchors.fill: parent
-        currentIndex: ({ home: 0, device: 1, macrodev: 2, settings: 3 })[window.page]
+        currentIndex: ({ home: 0, device: 1, macrodev: 2, settings: 3, macros: 4 })[window.page]
 
         DevicesPage { onOpen: (id, section) => window.openDevice(id, section) }
         DevicePage { id: devicePage; objectName: "devicePage"; onBack: window.goBack() }
@@ -124,5 +137,6 @@ ApplicationWindow {
             MacroDev { anchors.fill: parent; anchors.margins: 24; theme: Theme }
         }
         SettingsPage {}
+        MacroEditor { id: macroEditor; onBack: window.goBack() }
     }
 }
