@@ -22,7 +22,8 @@ Notable changes to LogiMagic are documented here. The format follows
   Spectrum, Thermal, and Monochrome styles and customizable palettes.
 - Optional steady base color for Audio Visualizer and G515 Ripple.
 - Spacebar-origin keyboard Audio Visualizer with an adjustable travel angle.
-- Linked 191-zone stereo desk visualization and independent two-keyboard rendering.
+- Linked stereo desk visualization for 191 keyboard zones plus both G502 LEDs,
+  with independent two-keyboard rendering and a LIGHTSYNC Link all devices button.
 - Optional OpenCV keyboard position and brightness calibration, saved as a reusable profile.
 - Adjustable Spectrum input sensitivity on keyboards and mouse.
 - Python wheel and source distribution, Linux CI, release verification

@@ -182,16 +182,44 @@ class DeskVisualizer:
                 )
         return result
 
+    def _mouse(self, frames: dict[str, dict[int, bytes]], audio: AudioFrame) -> dict[int, bytes]:
+        if audio.flash:
+            return {0: WHITE, 1: WHITE}
+        if self.spatial == "stereo-split":
+            return {
+                index: _combine_floor(_bands(spectrum, self.sensitivity))
+                for index, spectrum in enumerate(audio.spectra)
+            }
+        lit_keys = sorted(
+            (self.points[board][usage][0], rgb)
+            for board, frame in frames.items()
+            for usage, rgb in frame.items()
+            if board != "g512" or usage not in self._vu
+        )
+        if not lit_keys:
+            energy = _bands(audio.spectra[0], self.sensitivity)
+            return {0: _radial(0.25, energy, 1.0), 1: _radial(0.65, energy, 1.0)}
+        middle = (len(lit_keys) + 1) // 2
+        return {
+            index: max((rgb for _, rgb in group), key=sum, default=FLOOR)
+            for index, group in enumerate((lit_keys[:middle], lit_keys[middle:]))
+        }
+
     def frame(self, pcm: bytes, elapsed: float, boards: Iterable[str]) -> dict[str, dict[int, bytes]]:
         """Render each connected device, falling back to a standalone canvas when one remains."""
-        active = tuple(sorted(set(boards).intersection(BOARD_NAMES)))
+        connected = set(boards)
+        mouse = self.mode == "dual-link" and "g502" in connected
+        active = tuple(sorted(connected.intersection(BOARD_NAMES)))
         independent = self.mode == "individual" or len(active) < 2
-        audio = self.audio.analyze(pcm, elapsed, not independent and self.spatial == "stereo-split")
+        audio = self.audio.analyze(pcm, elapsed, (mouse or not independent) and self.spatial == "stereo-split")
         if not active:
-            return {}
+            return {"g502": self._mouse({}, audio)} if mouse else {}
         colors = (
             {(board, usage): WHITE for board in active for usage in self.points[board]}
             if audio.flash
             else self._paint(active, audio, elapsed, independent)
         )
-        return {board: {usage: colors[board, usage] for usage in self.points[board]} for board in active}
+        frames = {board: {usage: colors[board, usage] for usage in self.points[board]} for board in active}
+        if mouse:
+            frames["g502"] = self._mouse(frames, audio)
+        return frames

@@ -57,7 +57,7 @@ class DeskOutputTest(unittest.TestCase):
             return len(report)
 
         with (
-            patch("logimagic_core.hal.hidpp.find_hidpp_node", side_effect=lambda *, product: paths[product]),
+            patch("logimagic_core.hal.hidpp.find_hidpp_node", side_effect=lambda *, product: paths.get(product, [])),
             patch("logimagic_core.hal.hidpp.Device", side_effect=open_device),
             patch("logimagic_core.hal.hidpp.os.write", side_effect=write_report),
         ):
@@ -88,7 +88,7 @@ class DeskOutputTest(unittest.TestCase):
         with (
             patch("logimagic_core.desk_output.time.monotonic", side_effect=[0.0, 0.1, 1.0, 1.1]),
             patch.object(DeskOutput, "_paired_g515", return_value=True),
-            patch("logimagic_core.hal.hidpp.find_hidpp_node", side_effect=lambda *, product: paths[product]),
+            patch("logimagic_core.hal.hidpp.find_hidpp_node", side_effect=lambda *, product: paths.get(product, [])),
             patch("logimagic_core.hal.hidpp.Device", side_effect=WireDevice) as device,
             patch("logimagic_core.hal.hidpp.os.write"),
         ):

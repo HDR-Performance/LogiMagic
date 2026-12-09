@@ -390,6 +390,11 @@ Column {
                 }
             }
         }
+        GButton {
+            visible: panel.audioSelected
+            label: backend.deskLinked ? "Stop linked visualizer" : "Link all devices"
+            onClicked: backend.toggleDeskLink()
+        }
     }
 
     // -- freestyle --

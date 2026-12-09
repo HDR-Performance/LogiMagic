@@ -77,11 +77,12 @@ class DeskSession:
     ) -> None:
         self.output = output
         self.report = report
-        self.update(settings, calibration)
         self.error = ""
         self.stop = threading.Event()
+        self.configuration_lock = threading.Lock()
         self.boards = output.discover()
         self.workers = {board: BoardWorker(board, output, report) for board in BOARDS}
+        self.update(settings, calibration)
         self.thread = threading.Thread(target=self._run, daemon=True, name="desk-audio")
         self.thread.start()
 
@@ -94,8 +95,20 @@ class DeskSession:
             numpad_vu=settings["numpad_vu"],
             sensitivity=settings["sensitivity"],
         )
-        self.rendering = visualizer, calibration
-        self.settings = settings
+        with self.configuration_lock:
+            mouse = settings["mode"] == "dual-link"
+            if mouse and "g502" not in self.workers:
+                self.workers["g502"] = BoardWorker("g502", self.output, self.report)
+            elif not mouse and (worker := self.workers.pop("g502", None)):
+                worker.close()
+                self.output.restore("g502")
+            self.rendering = visualizer, calibration
+            self.settings = settings
+
+    def devices(self) -> set[str]:
+        """Return the device names whose lighting the session owns."""
+        with self.configuration_lock:
+            return set(self.workers)
 
     def _run(self) -> None:
         started = time.monotonic()
@@ -121,12 +134,13 @@ class DeskSession:
                         audio = None
                     self.stop.wait(1.0)
                     continue
-                visualizer, calibration = self.rendering
-                frames = visualizer.frame(pcm, now - started, self.boards)
-                for board, frame in frames.items():
-                    if calibration:
-                        frame = {key: calibration.correct(board, pixel) for key, pixel in frame.items()}
-                    self.workers[board].publish(frame)
+                with self.configuration_lock:
+                    visualizer, calibration = self.rendering
+                    frames = visualizer.frame(pcm, now - started, self.boards.intersection(self.workers))
+                    for board, frame in frames.items():
+                        if calibration:
+                            frame = {key: calibration.correct(board, pixel) for key, pixel in frame.items()}
+                        self.workers[board].publish(frame)
                 self.stop.wait(max(0.0, 1 / 60 - (time.monotonic() - now)))
         finally:
             if audio:
@@ -134,7 +148,9 @@ class DeskSession:
 
     def frame(self, board: str) -> Frame:
         """Return the most recent committed frame for preview."""
-        return self.workers[board].committed if board in self.boards else {}
+        with self.configuration_lock:
+            worker = self.workers.get(board)
+            return worker.committed if worker and board in self.boards else {}
 
     def close(self) -> None:
         """Stop sampling and leave attached boards dark."""

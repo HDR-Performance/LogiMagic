@@ -175,7 +175,10 @@ class Backend(QObject):
     def refresh_status(self):
         status = self.call("status")
         if status is not None:
+            link_changed = self.deskLinked != bool(status.get("desk_linked"))
             self._status = status
+            if link_changed:
+                self.lightingChanged.emit()
             self._saved_lighting = self.call("lighting_state") or {}
             clients = self.call("list_clients") or []
             if clients != self._clients:
@@ -408,6 +411,8 @@ class Backend(QObject):
     def lightAnimation(self):
         """The effect the keyboard canvas should animate, or None for still colours.
         Software animations and the G512's hardware cycle and breathing both animate."""
+        if self.deskLinked:
+            return {"effect": "desk-link"}
         state = self._light.get("state", {})
         if state.get("mode") == "animation":
             return state.get("animation")
@@ -462,7 +467,7 @@ class Backend(QObject):
             self._animation_preview = None
             return {}
         device = self._light["device"]
-        if spec["effect"] in ("audio", "ripple"):
+        if spec["effect"] in ("audio", "ripple", "desk-link"):
             return self.call("lighting_frame", {"device": device}) or {}
         if self._animation_preview is None or self._animation_preview[:2] != (device, spec):
             animation = animations.Animation(animations.normalize(spec), self._light["layout"])
@@ -635,6 +640,19 @@ class Backend(QObject):
             },
         )
 
+    @Property(bool, notify=changed)
+    def deskLinked(self):
+        """Whether the shared desk visualizer is active."""
+        return bool(self._status.get("desk_linked"))
+
+    @Slot()
+    def toggleDeskLink(self):
+        """Toggle shared audio lighting on the supported desk devices."""
+        if self.deskLinked:
+            self._async("desk-link", "desk_stop")
+        else:
+            self._async("desk-link", "desk_start", {"mode": "dual-link"})
+
     @Slot(str, "QVariantList", int, str, int, int)
     def applyAudio(self, style, colors, brightness, background, angle, sensitivity):
         """Start the selected playback visualizer for the open keyboard."""
@@ -720,6 +738,13 @@ class Backend(QObject):
     def _on_done(self, tag, result):
         error = result.get("error") if isinstance(result, dict) else None
         if tag.startswith("info:") and tag != f"info:{self._info_seq}":
+            return
+        if tag == "desk-link":
+            self._light_status = error or ""
+            if not error:
+                self._status["desk_linked"] = result.get("running", False)
+            self.changed.emit()
+            self.lightingChanged.emit()
             return
         if tag.startswith("audio:"):
             device = tag.split(":", 1)[1]

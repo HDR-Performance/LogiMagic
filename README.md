@@ -227,12 +227,13 @@ Smoke check: switch on Test input, choose `lm rep`, set 1000 ms and press
 "Click in 3 s" with the cursor over the mouse pad. The pad shows about 10
 clicks/s.
 
-## Dual-keyboard desk visualizer
+## Linked desk visualizer
 
 Run LogiMagic's GUI or `./logimagic service` first. The desk visualizer uses
-one 48 kHz stereo playback stream for the G515 and G512. With both connected
-it drives 191 ANSI key zones. If one board disconnects it keeps animating the
-other. Start it or change its mode while it is running:
+one 48 kHz stereo playback stream for the G515, G512, and G502. Dual-Link
+drives 191 keyboard keys and both G502 LEDs when all three devices are present.
+In the app, open **LIGHTSYNC → Animations → Audio Visualizer** and click
+**Link all devices**. Use the CLI to select the shared effect or switch modes:
 
 ```sh
 ./logimagic visualizer --mode dual-link --spatial desk-radial
@@ -245,7 +246,9 @@ other. Start it or change its mode while it is running:
 
 Desk Radial expands from the midpoint, and can display the master peak on the
 G512 numpad. Stereo Split assigns playback channels using the boards' left-to-right
-positions. Continuous Sweep maps logarithmic bands from 20 Hz to 20 kHz across
+positions and maps the same channels to the mouse Primary and Logo LEDs.
+In Desk Radial and Continuous Sweep, the mouse echoes colors from both sides
+of the calibrated keyboard layout. Continuous Sweep maps logarithmic bands from 20 Hz to 20 kHz across
 the desk. Individual renders separate G/H-centered canvases. You can set the
 input gain with `--sensitivity 25..300` and the meter with `--numpad-vu` or
 `--no-numpad-vu`. The defaults are `individual`, `desk-radial`, a meter enabled,

@@ -14,6 +14,7 @@ from .protocol.lighting import LightingError
 
 WIRED_G515_PRODUCT = 0xC355
 KEYBOARDS = ("g515", "g512")
+DESK_DEVICES = (*KEYBOARDS, "g502")
 _TRANSPORT_ERRORS = (OSError, LookupError, hidpp.HidppError, LightingError)
 
 
@@ -22,11 +23,11 @@ class _Endpoint:
     path: str
     slot: int
 
-    def open(self, features: tuple[int, int], software_id: int) -> Any:
+    def open(self, features: tuple[int, ...], software_id: int) -> Any:
         device = hidpp.Device(self.path, self.slot, sw_id=software_id)
         try:
             if not all(device.feature_index(feature) for feature in features):
-                raise LightingError(f"Per-key lighting is unavailable on {self.path}")
+                raise LightingError(f"Required lighting feature is unavailable on {self.path}")
         except BaseException:
             device.close()
             raise
@@ -34,11 +35,11 @@ class _Endpoint:
 
 
 class DeskOutput:
-    """Discover and drive either keyboard using a separate lock per board."""
+    """Discover and drive either keyboard using a separate lock per device."""
 
     def __init__(self, *, locks: Mapping[str, Any] | None = None) -> None:
-        self._locks = locks if locks is not None else {board: threading.Lock() for board in KEYBOARDS}
-        self._guards = {board: threading.RLock() for board in KEYBOARDS}
+        self._locks = locks if locks is not None else {board: threading.Lock() for board in DESK_DEVICES}
+        self._guards = {board: threading.RLock() for board in DESK_DEVICES}
         self._catalog_lock = threading.Lock()
         self._next_scan = 0.0
         self._retry_at: dict[str, float] = {}
@@ -59,6 +60,7 @@ class DeskOutput:
                         *(route for route in self._endpoints(*DEVICES["g515"]) if self._paired_g515(route)),
                     ),
                     "g512": self._endpoints(*DEVICES["g512"]),
+                    "g502": self._endpoints(*DEVICES["g502"]),
                 }
                 for board, candidates in routes.items():
                     if self._routes.get(board) != candidates:
@@ -73,7 +75,7 @@ class DeskOutput:
 
     def frame_rate(self, board: str) -> int:
         """Return the transport's target update rate, subject to HID timing."""
-        if board == "g512":
+        if board in ("g512", "g502"):
             return 10
         self.discover()
         with self._catalog_lock:
@@ -118,6 +120,8 @@ class DeskOutput:
                     self.close(board)
                     if board == "g515":
                         sink = animations.Sink8081(lambda: route.open((0x8071, 0x8081), 0x07), self._locks[board])
+                    elif board == "g502":
+                        sink = animations.MouseZoneSink(lambda: route.open((0x8070,), 0x07), self._locks[board])
                     else:
                         sink = animations.Sink8080(lambda: route.open((0x8070, 0x8080), 0x0A), self._locks[board])
                     self._sinks[board] = (route, sink)
@@ -145,7 +149,7 @@ class DeskOutput:
     def close(self, board: str | None = None) -> None:
         """Release one board or all boards without painting another frame."""
         if board is None:
-            for name in KEYBOARDS:
+            for name in DESK_DEVICES:
                 self.close(name)
             return
         with self._guards[board]:
@@ -155,14 +159,19 @@ class DeskOutput:
             with self._catalog_lock:
                 self._selected_routes.pop(board, None)
 
-    def restore(self) -> None:
-        """Paint a clean dark frame on driven boards and close the transports."""
-        for board in KEYBOARDS:
+    def restore(self, selected: str | None = None) -> None:
+        """Paint a clean dark frame on driven devices and close the transports."""
+        devices = (selected,) if selected else DESK_DEVICES
+        for board in devices:
             with self._guards[board]:
                 try:
                     if board in self._driven:
-                        frame = dict.fromkeys((key["usage"] for key in layouts.layout(board)), bytes(3))
-                        self.send(board, frame)
+                        keys = (
+                            list(animations.MOUSE_AUDIO_ZONES.values())
+                            if board == "g502"
+                            else [key["usage"] for key in layouts.layout(board)]
+                        )
+                        self.send(board, dict.fromkeys(keys, bytes(3)))
                 except _TRANSPORT_ERRORS:
                     pass
                 finally:

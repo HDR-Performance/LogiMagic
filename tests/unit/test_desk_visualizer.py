@@ -25,7 +25,7 @@ class DeskVisualizerTest(unittest.TestCase):
     def test_connected_board_set_changes_keep_191_ansi_zones(self) -> None:
         visualizer = DeskVisualizer("dual-link", "desk-radial")
         linked = visualizer.frame(b"", 0, ["g512", "g515", "g502"])
-        self.assertEqual({board: len(frame) for board, frame in linked.items()}, {"g512": 104, "g515": 87})
+        self.assertEqual({board: len(frame) for board, frame in linked.items()}, {"g512": 104, "g515": 87, "g502": 2})
         self.assertEqual({pixel for frame in linked.values() for pixel in frame.values()}, {FLOOR})
         self.assertEqual(set(visualizer.frame(b"", 0.1, ["g515"])), {"g515"})
         self.assertEqual(visualizer.frame(b"", 0.2, []), {})
@@ -53,7 +53,9 @@ class DeskVisualizerTest(unittest.TestCase):
     def test_stereo_split_uses_camera_order_and_standalone_fallback(self) -> None:
         visualizer = DeskVisualizer("dual-link", "stereo-split")
         pcm = _signal(60, left=0.6, right=0)
-        frames = visualizer.frame(pcm, 0.5, ["g515", "g512"])
+        frames = visualizer.frame(pcm, 0.5, ["g515", "g512", "g502"])
+        self.assertEqual(frames["g502"][1], FLOOR)
+        self.assertGreater(frames["g502"][0][0], FLOOR[0])
         self.assertEqual(set(frames["g512"].values()), {FLOOR})
         self.assertGreater(max(color[0] for color in frames["g515"].values()), 70)
         # Swap the physical x coordinates to make the full-size board leftmost.
@@ -109,6 +111,14 @@ class DeskVisualizerTest(unittest.TestCase):
         self.assertGreater(mono.spectra[0].energy(20, 80), 0.1)
         self.assertAlmostEqual(stereo.spectra[0].energy(20, 80), stereo.spectra[1].energy(20, 80))
         self.assertAlmostEqual(mono.spectra[0].energy(20, 80), stereo.spectra[0].energy(20, 80))
+
+    def test_mouse_can_follow_without_keyboards_and_is_excluded_in_individual(self) -> None:
+        linked = DeskVisualizer("dual-link", "desk-radial")
+        frames = linked.frame(_signal(48), 0, ["g502"])
+        self.assertEqual(set(frames["g502"]), {0, 1})
+        self.assertNotEqual(frames["g502"][0], FLOOR)
+        individual = DeskVisualizer("individual", "desk-radial")
+        self.assertEqual(individual.frame(_signal(48), 0, ["g502"]), {})
 
 
 if __name__ == "__main__":

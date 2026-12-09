@@ -37,7 +37,7 @@ class DeskWorkflowTest(unittest.TestCase):
             patch("logimagic_core.desk_session.PlaybackAudio") as audio_type,
         ):
             output = output_type.return_value
-            output.discover.return_value = {"g515", "g512"}
+            output.discover.return_value = {"g515", "g512", "g502"}
             output.frame_rate.return_value = 60
             audio = audio_type.return_value
             audio.samples.return_value = bytes(4096)
@@ -47,7 +47,13 @@ class DeskWorkflowTest(unittest.TestCase):
                 started = svc.call("desk_start", {"mode": "dual-link"}, "cli")
                 self.assertTrue(started["running"])
                 session = svc.desk_session
-                self._wait(lambda: len(session.frame("g515")) == 87 and len(session.frame("g512")) == 104)
+                self._wait(
+                    lambda: (
+                        len(session.frame("g515")) == 87
+                        and len(session.frame("g512")) == 104
+                        and len(session.frame("g502")) == 2
+                    )
+                )
                 self.assertEqual(
                     svc.call("desk_start", {"mode": "individual"}, "cli")["settings"]["mode"], "individual"
                 )
@@ -55,16 +61,19 @@ class DeskWorkflowTest(unittest.TestCase):
                 output.discover.return_value = {"g512"}
                 self._wait(lambda: session.boards == {"g512"})
                 self.assertEqual(session.frame("g515"), {})
-                output.discover.return_value = {"g515", "g512"}
-                self._wait(lambda: session.boards == {"g515", "g512"})
+                output.discover.return_value = {"g515", "g512", "g502"}
+                self._wait(lambda: session.boards == {"g515", "g512", "g502"})
                 self.assertEqual(len(session.frame("g512")), 104)
                 audio_type.assert_called_once_with(sample_rate=48000, channels=2)
                 self.assertTrue(Path(desk_config.configuration_path()).exists())
                 self.assertEqual(desk_config.load_config()["mode"], "individual")
                 self.assertFalse(svc.call("desk_stop", {}, "cli")["running"])
-                output.restore.assert_called_once()
+                self.assertEqual(output.restore.call_args_list, [unittest.mock.call("g502"), unittest.mock.call()])
                 audio.close.assert_called_once()
-                svc.restore_lighting.assert_called_once_with({"g515", "g512"})
+                self.assertEqual(
+                    svc.restore_lighting.call_args_list,
+                    [unittest.mock.call({"g502"}), unittest.mock.call({"g515", "g512"})],
+                )
             finally:
                 svc.shutdown_desk()
 

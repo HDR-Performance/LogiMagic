@@ -271,9 +271,10 @@ class Service:
     def restore_lighting(self, selected=None):
         """Re-apply saved lighting, since devices forget it when they lose power."""
         for name, state in list(self.lighting_state.items()):
+            session = self.desk_session
             if selected is not None and name not in selected:
                 continue
-            if name in layouts.LAYOUTS and (self.desk_session or self.desk_calibrating.is_set()):
+            if (session and name in session.devices()) or (name in layouts.LAYOUTS and self.desk_calibrating.is_set()):
                 continue
             try:
                 if state.get("mode") == "animation" and state.get("animation"):
@@ -289,7 +290,7 @@ class Service:
     def desired_frame(self, name):
         """The full key frame a per-key device should show, from saved state."""
         session = self.desk_session
-        if session and name in layouts.LAYOUTS:
+        if session and name in session.devices():
             return {str(key): rgb.hex() for key, rgb in session.frame(name).items()}
         state = self.lighting_state.get(name, {})
         if state.get("mode") == "animation" and state.get("animation"):
@@ -646,8 +647,10 @@ class Service:
     # ----- methods -----------------------------------------------------------
     def status(self, params, client):
         left = max(0, self.allow_input_until - time.monotonic())
+        session = self.desk_session
         return {
             "devices": self.devices(params, client),
+            "desk_linked": bool(session and session.settings["mode"] == "dual-link"),
             "bindings": self._bindings(),
             "assignments": self.assignments(),
             "gshift_assignments": self.assignments("gshift"),
@@ -1182,13 +1185,12 @@ class Service:
         return self.desired_frame(params["device"])
 
     def _interrupt_desk(self, name, client):
-        if name not in layouts.LAYOUTS:
-            return
-        if self.desk_calibrating.is_set():
+        if name in layouts.LAYOUTS and self.desk_calibrating.is_set():
             raise RuntimeError("Camera calibration is in progress")
-        if client != "restore" and self.desk_session:
+        if client != "restore" and self.desk_session and name in self.desk_session.devices():
+            devices = self.desk_session.devices()
             self._close_desk()
-            self.restore_lighting(set(layouts.LAYOUTS) - {name})
+            self.restore_lighting(devices - {name})
 
     def _close_desk(self):
         session, self.desk_session = self.desk_session, None
@@ -1201,7 +1203,7 @@ class Service:
             session = self.desk_session
             return {
                 "running": session is not None,
-                "connected": sorted(session.boards if session else []),
+                "connected": sorted(session.boards.intersection(session.devices()) if session else []),
                 "settings": session.settings if session else desk_config.load_config(),
                 "audio_error": session.error if session else "",
             }
@@ -1223,10 +1225,19 @@ class Service:
                 path = getattr(self.desk_session, "profile_path", None) or desk_config.calibration_path()
             calibration = load_profile(path) if params.get("profile") or path.exists() else None
             desk_config.save_config(settings)
+            link_mouse = settings["mode"] == "dual-link"
             if self.desk_session:
+                was_linked = "g502" in self.desk_session.devices()
+                if link_mouse and not was_linked:
+                    self._stop_animation("g502")
                 self.desk_session.update(settings, calibration)
+                if was_linked and not link_mouse:
+                    self.restore_lighting({"g502"})
             else:
-                for name in layouts.LAYOUTS:
+                devices = set(layouts.LAYOUTS)
+                if link_mouse:
+                    devices.add("g502")
+                for name in devices:
                     self._stop_animation(name)
                 output = DeskOutput(locks=self.light_locks)
                 self.desk_session = DeskSession(
@@ -1242,8 +1253,9 @@ class Service:
         """Stop the desk visualizer and recover the saved per-board lighting."""
         with self.lighting_write_lock:
             if self.desk_session:
+                devices = self.desk_session.devices()
                 self._close_desk()
-                self.restore_lighting(set(layouts.LAYOUTS))
+                self.restore_lighting(devices)
             return self.desk_status({}, client)
 
     def desk_cancel_calibration(self, params, client):
@@ -1263,7 +1275,7 @@ class Service:
             if self.desk_calibrating.is_set():
                 raise RuntimeError("Camera calibration is already in progress")
             output = DeskOutput(locks=self.light_locks)
-            connected = output.discover()
+            connected = output.discover().intersection(layouts.LAYOUTS)
             if not connected:
                 raise RuntimeError("No supported keyboards are connected")
             self.desk_calibration_cancel.clear()
@@ -1272,6 +1284,8 @@ class Service:
             self.desk_calibration_output = output
             previous = self.desk_session
             self._close_desk()
+            if previous and "g502" in previous.devices():
+                self.restore_lighting({"g502"})
             for name in connected:
                 self._stop_animation(name)
 

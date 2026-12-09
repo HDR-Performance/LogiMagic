@@ -84,5 +84,6 @@ the spacebar along a user-selected angle.
 
 The desk visualizer adds linked radial, stereo split, and continuous sweep
 effects for the 191 ANSI positions on the G515 and G512, plus independent
-per-board rendering. Optional camera calibration maps physical key positions
+per-board rendering. Linked effects also drive the Primary and Logo zones on
+the G502 from the same audio stream. Optional camera calibration maps physical key positions
 and corrects LED output per board.
